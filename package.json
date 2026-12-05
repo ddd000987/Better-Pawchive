@@ -1,6 +1,6 @@
 {
   "name": "better-pawchive",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "Batch downloader for Kemono / Pawchive creator posts. Derived from PixivBatchDownloader and Kemono-Downloader.",
   "author": "Better Pawchive contributors",
   "license": "GPL-3.0-or-later",

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-06
+
 ### Changed
 
 - New gallery look for the watch page and the settings center: calm neutral surfaces, one warm accent, and both light and dark themes that follow the system.
