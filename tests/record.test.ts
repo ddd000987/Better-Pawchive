@@ -727,6 +727,8 @@ describe('downloadRecord across tabs', () => {
     })
   })
 
+  // Count shard writes only: fresh() also queues a settings save on a real
+  // 50 ms timer, which a slow runner may let land mid-test
   describe('save timing', () => {
     afterEach(() => {
       vi.useRealTimers()
@@ -744,9 +746,9 @@ describe('downloadRecord across tabs', () => {
       const { r } = await freshOnFakeTimers()
       await r.addRecord(file('patreon/u1/0#0'))
       await vi.advanceTimersByTimeAsync(150)
-      expect(setCalls).toHaveLength(0)
+      expect(shardSets()).toHaveLength(0)
       await vi.advanceTimersByTimeAsync(100)
-      expect(setCalls).toHaveLength(1)
+      expect(shardSets()).toHaveLength(1)
       expect(Object.keys(stored())).toEqual(['patreon/u1/0#0'])
     })
 
@@ -757,7 +759,7 @@ describe('downloadRecord across tabs', () => {
         await r.addRecord(file(`patreon/u1/${i}#0`))
         await vi.advanceTimersByTimeAsync(100)
       }
-      expect(setCalls.length).toBeGreaterThanOrEqual(1)
+      expect(shardSets().length).toBeGreaterThanOrEqual(1)
       expect(Object.keys(stored()).length).toBeGreaterThan(0)
       // The rest is written once the stream ends
       await vi.advanceTimersByTimeAsync(300)
@@ -769,14 +771,14 @@ describe('downloadRecord across tabs', () => {
       async (name) => {
         const { r, evt } = await freshOnFakeTimers()
         await r.addRecord(file('patreon/u1/0#0'))
-        expect(setCalls).toHaveLength(0)
+        expect(shardSets()).toHaveLength(0)
         evt.fire(name)
         await vi.advanceTimersByTimeAsync(0)
-        expect(setCalls).toHaveLength(1)
+        expect(shardSets()).toHaveLength(1)
         expect(Object.keys(stored())).toEqual(['patreon/u1/0#0'])
         // The cancelled debounce timer does not write a second time
         await vi.advanceTimersByTimeAsync(500)
-        expect(setCalls).toHaveLength(1)
+        expect(shardSets()).toHaveLength(1)
       }
     )
   })
