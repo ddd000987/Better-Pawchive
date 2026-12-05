@@ -446,14 +446,17 @@ describe('sanitizeSetting: filter formats', () => {
     }
   })
 
-  it('services are a comma-separated list of plain names', () => {
+  it('services are a comma-separated list of supported names stored lowercase', () => {
     expect(sanitizeSetting('filterServices', '')).toBe('')
     expect(sanitizeSetting('filterServices', 'patreon')).toBe('patreon')
     expect(sanitizeSetting('filterServices', 'patreon, Fanbox ,')).toBe(
-      'patreon,Fanbox'
+      'patreon,fanbox'
     )
-    expect(sanitizeSetting('filterServices', 'pa treon,<b>,fanbox')).toBe(
-      'fanbox'
+    expect(
+      sanitizeSetting('filterServices', 'pa treon,<b>,fantia,discord,fanbox')
+    ).toBe('fanbox')
+    expect(sanitizeSetting('filterServices', 'SubscribeStar')).toBe(
+      'subscribestar'
     )
     expect(sanitizeSetting('filterServices', 'a'.repeat(100))).toBe('')
   })

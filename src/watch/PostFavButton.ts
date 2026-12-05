@@ -6,9 +6,19 @@ import { lang } from '../Language'
 import { markTransient } from '../PageRoots'
 import { toast } from '../Toast'
 import { detectPage, MOUNT } from '../kemono/pages'
+import { attachPressGesture } from '../preview/pressGesture'
+import { hasOriginalFiles } from '../preview/previewAssets'
+import { HOLD_MS, type Point } from '../preview/radialGeometry'
+import {
+  isRadialMenuOpen,
+  openRadialMenu,
+  type RadialChoice,
+  type RadialMenuController,
+} from '../preview/radialMenu'
 import { favPosts } from './collectStore'
 import { openFolderMenu } from './folderMenu'
 import {
+  downloadFavPost,
   folderDisplayName,
   makeFavPostTarget,
   removePostFromFav,
@@ -27,7 +37,9 @@ class PostFavButton {
   private current: PagePost | null = null
   private btn: HTMLButtonElement | null = null
   private row: HTMLElement | null = null
+  private menu: RadialMenuController | null = null
   private closeMenuFn: (() => void) | null = null
+  private detachGesture: (() => void) | null = null
   private observer: MutationObserver | null = null
   private mountTimer = 0
 
@@ -42,6 +54,7 @@ class PostFavButton {
   private onPage(): void {
     const gen = ++this.gen
     this.disconnectMountWait()
+    this.menu?.close()
     this.closeMenu()
     this.removeButton()
     this.current = null
@@ -115,13 +128,18 @@ class PostFavButton {
     btn.className = 'pwpWatchBtn pwpPostFavBtn'
     btn.setAttribute('aria-haspopup', 'menu')
     btn.setAttribute('aria-expanded', 'false')
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation()
-      if (this.closeMenuFn) {
-        this.closeMenu()
-      } else {
-        this.openMenu(target)
-      }
+    this.detachGesture = attachPressGesture(btn, {
+      holdMs: () => HOLD_MS,
+      onTap: () => {
+        if (this.closeMenuFn) {
+          this.closeMenu()
+        } else {
+          this.openMenu(target)
+        }
+      },
+      onOpen: (pt) => this.openRadial(target, pt),
+      onMove: (pt) => this.menu?.move(pt),
+      onRelease: (pt) => this.menu?.release(pt),
     })
     markTransient(btn)
     mount.appendChild(btn)
@@ -131,6 +149,8 @@ class PostFavButton {
   }
 
   private removeButton(): void {
+    this.detachGesture?.()
+    this.detachGesture = null
     this.row?.remove()
     this.row = null
     this.btn?.remove()
@@ -147,6 +167,65 @@ class PostFavButton {
     } else {
       this.btn.textContent = `☆ ${lang.transl('_fs_favPost')}`
       this.btn.classList.remove('is-saved')
+    }
+  }
+
+  private openRadial(target: PagePost, point: Point): void {
+    if (isRadialMenuOpen()) return
+    this.closeMenu()
+    const saved = favPosts.get(target.key)
+    this.menu = openRadialMenu({
+      center: point,
+      folders: sortedFolders(favPosts.data).map((f) => ({
+        id: f.id,
+        name: folderDisplayName(f),
+      })),
+      savedFolderId: saved?.folderId ?? null,
+      savedRating: saved?.rating ?? null,
+      canDownload: hasOriginalFiles(),
+      onChoose: (choice) => {
+        void this.onChoose(target, choice)
+      },
+      onClose: () => {
+        this.menu = null
+      },
+    })
+  }
+
+  private async onChoose(
+    target: PagePost,
+    choice: RadialChoice
+  ): Promise<void> {
+    switch (choice.kind) {
+      case 'folder':
+        await savePostToFolder(
+          target,
+          choice.folderId,
+          choice.label,
+          choice.rating
+        )
+        return
+      case 'newFolder': {
+        let folderId: string
+        try {
+          folderId = (await favPosts.addFolder(choice.name)).id
+        } catch (err) {
+          toast.error(lang.transl('_ws_saveFailed', String(err)))
+          return
+        }
+        const folder = favPosts.data.folders.find((f) => f.id === folderId)
+        await savePostToFolder(target, folderId, folderDisplayName(folder))
+        return
+      }
+      case 'download':
+        downloadFavPost(target)
+        return
+      case 'more':
+        this.openMenu(target)
+        return
+      case 'remove':
+        await removePostFromFav(target)
+        return
     }
   }
 

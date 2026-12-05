@@ -23,53 +23,56 @@ import { store } from '../store/Store'
 import { toast } from '../Toast'
 import { isTypingTarget } from '../Tools'
 import { keepInBody } from '../PageRoots'
+import { FloatingButton } from './FloatingButton'
 import { CacheView } from './pages/cache'
 import { buildCommon } from './pages/common'
 import type { CenterContext } from './pages/context'
-import { buildCrawl } from './pages/crawl'
 import { CrawlControls } from './pages/crawlControls'
 import { CrawlProgressView } from './pages/crawlProgress'
-import { buildDownload } from './pages/download'
+import { buildDownloadPage } from './pages/download'
 import { DownloadControls } from './pages/downloadControls'
 import { FolderStatusView } from './pages/folderStatus'
 import { buildHelp } from './pages/help'
 import { hotkeyText } from './hotkeyText'
-import { HomeView } from './pages/home'
 import { LogView } from './pages/log'
 import { MountInfoView } from './pages/mountInfo'
 import { NamingView } from './pages/naming'
 import { buildPreview } from './pages/preview'
 import { QueueView } from './pages/queue'
+import { RunView } from './pages/run'
+import { totalUnread } from '../watch/watchData'
+import { watchStore } from '../watch/watchStore'
 import { StatusRows } from './pages/status'
-import { buildWatch } from './pages/watch'
 
 /** 設定中心的側欄分頁 */
-type CenterPage =
-  | 'home'
-  | 'watch'
-  | 'preview'
-  | 'crawl'
-  | 'download'
-  | 'naming'
-  | 'common'
-  | 'help'
+type CenterPage = 'download' | 'preview' | 'common' | 'help'
 
 /** 側欄分頁定義（圖示用純文字元號） */
 const PAGES: Array<{ id: CenterPage; icon: string; label: LangTextKey }> = [
-  { id: 'home', icon: '⌂', label: '_sc_home' },
-  { id: 'watch', icon: '☆', label: '_sc_watch' },
-  { id: 'preview', icon: '◉', label: '_sc_preview' },
-  { id: 'crawl', icon: '⇩', label: '_secCrawl' },
   { id: 'download', icon: '⬇', label: '_secDownload' },
-  { id: 'naming', icon: '✎', label: '_secNaming' },
+  { id: 'preview', icon: '◉', label: '_sc_preview' },
   { id: 'common', icon: '⚙', label: '_sc_common' },
   { id: 'help', icon: '?', label: '_sc_help' },
 ]
 
 /** Pages hidden on Kemono, which has no original files to download */
-const DOWNLOAD_PAGES: readonly CenterPage[] = ['crawl', 'download', 'naming']
+const DOWNLOAD_PAGES: readonly CenterPage[] = ['download']
+
+/** The page shown first: downloading on Pawchive, preview settings on Kemono */
+function firstPage(): CenterPage {
+  return hasOriginalFiles() ? 'download' : 'preview'
+}
 
 /** 深色設定中心：側欄分頁＋頂部搜尋＋可折疊分區（單一入口） */
+/** "v1.2.3", or empty when the extension context is gone */
+function extensionVersion(): string {
+  try {
+    return `v${chrome.runtime.getManifest().version}`
+  } catch {
+    return ''
+  }
+}
+
 class SettingsCenter {
   private built = false
   private backdrop!: HTMLDivElement
@@ -78,25 +81,25 @@ class SettingsCenter {
   private noResult!: HTMLDivElement
   private navEls = new Map<CenterPage, HTMLButtonElement>()
   private pageEls = new Map<CenterPage, HTMLDivElement>()
-  private activePage: CenterPage = 'home'
+  private activePage: CenterPage = firstPage()
   /** 分頁模組需要從外殼取用的能力 */
   private readonly ctx: CenterContext = {
     refreshNamingPreview: () => this.naming.refresh(),
     reapplySearch: () => this.reapplySearch(),
   }
-  /** 首頁與下載頁共用的狀態列、下載控制按鈕組、掛載詳情卡 */
+  /** 下載頁與底欄共用的狀態列、下載控制按鈕組 */
   private readonly status = new StatusRows()
   private readonly dlControls = new DownloadControls()
-  /** 首頁與抓取頁共用的抓取控制按鈕組 */
+  /** 下載頁執行卡的抓取控制按鈕組 */
   private readonly crawlControls = new CrawlControls()
-  /** 首頁與抓取頁共用的抓取進度區塊 */
+  /** 下載頁執行卡的抓取進度區塊 */
   private readonly crawlProgress = new CrawlProgressView()
   /** 通用頁的本機資料夾區塊（授權狀態列＋按鈕） */
   private readonly folderStatus = new FolderStatusView()
   /** 右下角 ⚙ 浮動按鈕 */
   private trigger!: HTMLButtonElement
   private readonly mountInfo = new MountInfoView()
-  private readonly home = new HomeView()
+  private readonly run = new RunView()
   private readonly logView = new LogView()
   private readonly naming = new NamingView()
   private readonly cache = new CacheView(this.ctx)
@@ -132,6 +135,10 @@ class SettingsCenter {
     this.switchPage(page)
     this.center.style.display = 'flex'
     this.backdrop.style.display = 'block'
+    // Restart the opening animation
+    this.center.classList.remove('pwpSC-enter')
+    void this.center.offsetWidth
+    this.center.classList.add('pwpSC-enter')
     this.refreshStatus()
     void this.folderStatus.refresh()
   }
@@ -163,7 +170,8 @@ class SettingsCenter {
   /** 切換分頁（搜尋中時保留搜尋，只切換要顯示的命中頁） */
   public switchPage(id: CenterPage): void {
     if (!this.ensureBuilt()) return
-    if (this.pageEls.get(id)?.hidden) id = 'home'
+    const pageEl = this.pageEls.get(id)
+    if (!pageEl || pageEl.hidden) id = firstPage()
     this.hideDesc()
     this.activePage = id
     if (this.searchInput && this.searchInput.value.trim() !== '') {
@@ -197,14 +205,10 @@ class SettingsCenter {
     if (this.built) return
     this.built = true
 
-    // 右下角 ⚙：開預覽頁
-    const trigger = document.createElement('button')
+    // Floating button with a progress ring: opens the page left open last
+    // time (the first page on a fresh load)
+    const trigger = new FloatingButton(() => this.toggle()).element
     this.trigger = trigger
-    trigger.id = 'pwpPanelBtn'
-    trigger.textContent = '⚙'
-    trigger.dataset.xztitle = '_previewSettings'
-    trigger.title = lang.transl('_previewSettings')
-    trigger.addEventListener('click', () => this.toggle('preview'))
     document.body.appendChild(trigger)
     keepInBody(trigger)
     this.applyFloatingButton()
@@ -222,7 +226,7 @@ class SettingsCenter {
     this.center.style.display = 'none'
     this.center.innerHTML = `
       <div class="pwpSC-top">
-        <div class="pwpSC-brand"><span class="pwpSC-app">${Config.appName}</span></div>
+        <div class="pwpSC-brand"><span class="pwpSC-app">${Config.appName}</span><span class="pwpSC-ver">${extensionVersion()}</span></div>
         <label class="pwpSC-search">
           <span class="pwpSC-searchIcon">⌕</span>
           <input type="text" data-xzplaceholder="_searchSettings">
@@ -231,7 +235,10 @@ class SettingsCenter {
       </div>
       <div class="pwpSC-main">
         <nav class="pwpSC-nav"></nav>
-        <div class="pwpSC-pages"></div>
+        <div class="pwpSC-col">
+          <div class="pwpSC-pages"></div>
+          <div class="pwpSC-foot"></div>
+        </div>
       </div>
       <div class="pwpSC-noResult" data-xztext="_noSearchResult" style="display: none;"></div>`
     document.body.appendChild(this.center)
@@ -263,6 +270,29 @@ class SettingsCenter {
       }
     }
 
+    // Sidebar link button at the bottom (after Help) that opens the watch page
+    const watchLink = document.createElement('button')
+    watchLink.type = 'button'
+    watchLink.className = 'pwpSC-navBtn pwpSC-watchLink'
+    watchLink.innerHTML =
+      '<span class="pwpSC-navIcon">🔖</span>' +
+      '<span class="pwpSC-watchLabel"><span data-xztext="_sc_openWatch"></span><span class="pwpSC-watchArrow" aria-hidden="true">↗</span></span>' +
+      '<span class="pwpSC-watchBadge" hidden></span>'
+    watchLink.addEventListener('click', () => {
+      void chrome.runtime.sendMessage({ msg: 'watch_open' })
+    })
+    const watchBadge = watchLink.querySelector(
+      '.pwpSC-watchBadge'
+    ) as HTMLSpanElement
+    const renderWatchBadge = () => {
+      const unread = totalUnread(watchStore.data)
+      watchBadge.hidden = unread <= 0
+      watchBadge.textContent = unread > 0 ? String(unread) : ''
+    }
+    renderWatchBadge()
+    watchStore.onChange(renderWatchBadge)
+    nav.appendChild(watchLink)
+
     this.searchInput = this.center.querySelector(
       '.pwpSC-search input'
     ) as HTMLInputElement
@@ -291,32 +321,34 @@ class SettingsCenter {
     document.body.appendChild(this.descTip)
     keepInBody(this.descTip)
 
-    this.home.build(this.pageEls.get('home')!, {
+    // Bottom bar: files left to download and the download buttons, on
+    // every page; hidden on Kemono, which has nothing to download
+    const foot = this.center.querySelector('.pwpSC-foot') as HTMLDivElement
+    if (downloads) {
+      const left = this.status.createDownload()
+      left.classList.add('pwpSC-footSum')
+      foot.appendChild(left)
+      this.dlControls.build(foot, { requireResult: true })
+    } else {
+      foot.hidden = true
+    }
+    buildPreview(this.pageEls.get('preview')!)
+    buildDownloadPage(this.pageEls.get('download')!, this.ctx, {
       status: this.status,
       crawlControls: this.crawlControls,
       crawlProgress: this.crawlProgress,
-      dlControls: this.dlControls,
-    })
-    buildWatch(this.pageEls.get('watch')!)
-    buildPreview(this.pageEls.get('preview')!)
-    buildCrawl(
-      this.pageEls.get('crawl')!,
-      this.ctx,
-      this.crawlControls,
-      this.crawlProgress
-    )
-    // 抓取快取列表放在抓取頁最下方
-    this.cache.build(this.pageEls.get('crawl')!)
-    buildDownload(this.pageEls.get('download')!, this.ctx, {
-      status: this.status,
       mountInfo: this.mountInfo,
-      dlControls: this.dlControls,
+      run: this.run,
+      naming: this.naming,
       queue: this.queue,
       logView: this.logView,
+      cache: this.cache,
+      folderStatus: this.folderStatus,
     })
-    this.naming.build(this.pageEls.get('naming')!)
-    buildCommon(this.pageEls.get('common')!, this.ctx, this.folderStatus)
-    buildHelp(this.pageEls.get('help')!)
+    buildCommon(this.pageEls.get('common')!, this.ctx)
+    buildHelp(this.pageEls.get('help')!, {
+      goTo: (p) => this.switchPage(p),
+    })
 
     lang.register(this.center)
     lang.register(trigger)
@@ -344,7 +376,7 @@ class SettingsCenter {
   /** Esc 關閉（輸入框內只清搜尋，不關面板） */
   private onKeyDown(ev: KeyboardEvent): void {
     if (ev.key !== 'Escape' || !this.isOpen) return
-    // Already handled, e.g. by the watch folder menu opened from the home page
+    // Already handled, e.g. by the watch folder menu opened from the watch page
     // (it listens in the capture phase and closes itself first)
     if (ev.defaultPrevented) return
     const t = ev.target as HTMLElement | null
@@ -357,10 +389,10 @@ class SettingsCenter {
   }
   // ---------- 懸停介紹 ----------
 
-  /** 滑鼠進入設定列：停留 descDelay 後顯示介紹浮層（同列內移動不重計） */
+  /** 滑鼠進入設定列（或帶介紹的按鈕、標記）：停留 descDelay 後顯示介紹浮層（同列內移動不重計） */
   private onRowHover(ev: MouseEvent): void {
     const row = (ev.target as HTMLElement).closest?.(
-      '.pwpSC-row[data-desc]'
+      '[data-desc]'
     ) as HTMLElement | null
     if (row === this.descRow) return
     this.hideDesc()
@@ -498,7 +530,7 @@ class SettingsCenter {
   private refreshStatus(): void {
     if (!this.built) return
     this.status.refresh()
-    this.home.refresh()
+    this.run.refresh()
     if (store.result.length > 0) this.naming.refresh()
   }
 
@@ -547,7 +579,7 @@ class SettingsCenter {
       this.naming.refresh()
       return
     }
-    // The home page repeats a few switches, so a key can have several boxes
+    // A key may have more than one box
     const boxes = this.center.querySelectorAll<HTMLInputElement>(
       `input[data-skey="${key}"]`
     )
@@ -643,10 +675,8 @@ class SettingsCenter {
     }
     // 抓取進度統計變化：節流後重繪（計數更新很頻繁）
     EVT.on(EVT.list.crawlProgress, () => this.crawlProgress.scheduleRender())
-    // 抓取完成（有結果）自動切到下載頁並展開；從首頁開始的就留在首頁的步驟 2
-    EVT.on(EVT.list.readyDownload, () =>
-      this.open(this.activePage === 'home' ? 'home' : 'download')
-    )
+    // 抓取完成（有結果）自動切到下載頁並展開
+    EVT.on(EVT.list.readyDownload, () => this.open('download'))
     // 快取異動時重繪快取列表
     EVT.on(EVT.list.cacheChange, () => this.cache.render())
     EVT.on(EVT.list.queueChange, () => this.cache.render())

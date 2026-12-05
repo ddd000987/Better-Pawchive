@@ -8,7 +8,16 @@ import { toast } from '../Toast'
 import { api } from '../kemono/api'
 import type { KemonoService } from '../kemono/apiTypes'
 import { detectPage, MOUNT } from '../kemono/pages'
+import { attachPressGesture } from '../preview/pressGesture'
+import { HOLD_MS, type Point } from '../preview/radialGeometry'
+import {
+  isRadialMenuOpen,
+  openRadialMenu,
+  type RadialChoice,
+  type RadialMenuController,
+} from '../preview/radialMenu'
 import { openFolderMenu } from './folderMenu'
+import { sanitizeRating } from './labels'
 import { isSnapshotStale, snapshotFromPosts, snapshots } from './snapshot'
 import { sortedFolders } from './watchData'
 import { makeCreatorKey, siteOfHost } from './watchKey'
@@ -61,7 +70,9 @@ class WatchButton {
   private trackBtn: HTMLButtonElement | null = null
   private row: HTMLElement | null = null
   private trackBusy = false
+  private menu: RadialMenuController | null = null
   private closeMenuFn: (() => void) | null = null
+  private detachGesture: (() => void) | null = null
   private observer: MutationObserver | null = null
   private mountTimer = 0
 
@@ -76,6 +87,7 @@ class WatchButton {
   private onPage(): void {
     const gen = ++this.gen
     this.disconnectMountWait()
+    this.menu?.close()
     this.closeMenu()
     this.removeButton()
     this.current = null
@@ -147,13 +159,18 @@ class WatchButton {
     btn.className = 'pwpWatchBtn'
     btn.setAttribute('aria-haspopup', 'menu')
     btn.setAttribute('aria-expanded', 'false')
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation()
-      if (this.closeMenuFn) {
-        this.closeMenu()
-      } else {
-        this.openMenu(target)
-      }
+    this.detachGesture = attachPressGesture(btn, {
+      holdMs: () => HOLD_MS,
+      onTap: () => {
+        if (this.closeMenuFn) {
+          this.closeMenu()
+        } else {
+          this.openMenu(target)
+        }
+      },
+      onOpen: (pt) => this.openRadial(target, pt),
+      onMove: (pt) => this.menu?.move(pt),
+      onRelease: (pt) => this.menu?.release(pt),
     })
     markTransient(btn)
     mount.appendChild(btn)
@@ -175,6 +192,8 @@ class WatchButton {
   }
 
   private removeButton(): void {
+    this.detachGesture?.()
+    this.detachGesture = null
     this.row?.remove()
     this.row = null
     this.btn?.remove()
@@ -252,24 +271,72 @@ class WatchButton {
     }
   }
 
-  /** Key of the creator whose page this is, or null off creator pages */
-  public get pageCreatorKey(): string | null {
-    return this.current?.key ?? null
+  private openRadial(target: PageCreator, point: Point): void {
+    if (isRadialMenuOpen()) return
+    this.closeMenu()
+    const creator = watchStore.getCreator(target.key)
+    this.menu = openRadialMenu({
+      center: point,
+      folders: sortedFolders(watchStore.data).map((f) => ({
+        id: f.id,
+        name: folderDisplayName(f),
+      })),
+      savedFolderId: creator?.folderId ?? null,
+      savedRating: creator?.rating ?? null,
+      canDownload: false,
+      unsavedCaption: lang.transl('_ws_watch'),
+      removeLabel: lang.transl('_ws_removeFromWatch'),
+      onChoose: (choice) => {
+        void this.onChoose(target, choice)
+      },
+      onClose: () => {
+        this.menu = null
+      },
+    })
   }
 
-  /** Toggle the folder menu for this page's creator next to another button
-   * (the settings home page has its own watch button) */
-  public toggleMenuAt(anchor: HTMLElement): void {
-    if (!this.current) return
-    if (this.closeMenuFn) {
-      this.closeMenu()
-      return
+  private async onChoose(
+    target: PageCreator,
+    choice: RadialChoice
+  ): Promise<void> {
+    switch (choice.kind) {
+      case 'folder': {
+        await this.addToFolder(target, choice.folderId, choice.label)
+        const rating = sanitizeRating(choice.rating)
+        if (rating) {
+          try {
+            await watchStore.updateCreator(target.key, { rating })
+          } catch (err) {
+            toast.error(lang.transl('_ws_saveFailed', String(err)))
+          }
+        }
+        return
+      }
+      case 'newFolder': {
+        let folderId: string
+        try {
+          folderId = (await watchStore.addFolder(choice.name)).id
+        } catch (err) {
+          toast.error(lang.transl('_ws_saveFailed', String(err)))
+          return
+        }
+        const folder = watchStore.data.folders.find((f) => f.id === folderId)
+        await this.addToFolder(target, folderId, folderDisplayName(folder))
+        return
+      }
+      case 'more':
+        this.openMenu(target)
+        return
+      case 'remove':
+        await this.removeFromWatch(target)
+        return
+      case 'download':
+        return
     }
-    this.openMenu(this.current, anchor)
   }
 
-  private openMenu(target: PageCreator, anchor?: HTMLElement): void {
-    const menuAnchor = anchor ?? this.btn
+  private openMenu(target: PageCreator): void {
+    const menuAnchor = this.btn
     if (!menuAnchor) return
     this.closeMenu()
 

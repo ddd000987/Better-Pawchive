@@ -261,10 +261,22 @@ export async function autoScan(opts: {
 }): Promise<void> {
   if (opts.signal.aborted) return
   if (!(await shouldAutoScan(opts.site, opts.intervalMs))) return
+  const result = await scanSite(opts)
+  if (result && result.checked > 0) {
+    opts.onDone(result)
+  }
+}
 
+/** Take the site's scan lock and scan its tracked creators; null when the
+ * lock is held elsewhere. A finished scan restarts the auto-scan interval. */
+async function scanSite(opts: {
+  site: WatchSite
+  host: string
+  signal: AbortSignal
+}): Promise<ScanResult | null> {
   const owner =
     Math.random().toString(36).slice(2) + '-' + Date.now().toString(36)
-  if (!(await acquireScanLock(opts.site, owner))) return
+  if (!(await acquireScanLock(opts.site, owner))) return null
 
   const renewTimer = setInterval(() => {
     renewScanLock(opts.site, owner).catch(() => {})
@@ -306,8 +318,5 @@ export async function autoScan(opts: {
     clearInterval(renewTimer)
     await releaseScanLock(opts.site, owner, finished).catch(() => {})
   }
-
-  if (result && result.checked > 0) {
-    opts.onDone(result)
-  }
+  return result
 }

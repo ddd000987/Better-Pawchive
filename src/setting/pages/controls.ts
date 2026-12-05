@@ -6,10 +6,78 @@ import { lang } from '../../Language'
 import { LangTextKey } from '../../localeTypes'
 import { settings, SettingKey } from '../Settings'
 
-/** 可折疊分區：回傳內容容器（head 點擊收合） */
+/** chrome.storage.local key holding which folded sections are open */
+const FOLD_STORE_KEY = 'pwpSCFolds'
+
+/** Folded sections by id, opened or closed again from the saved state */
+const folds = new Map<string, HTMLElement>()
+/** Optional callbacks invoked when a folded section is opened */
+const foldOpenHooks = new Map<string, () => void>()
+let foldState: Record<string, boolean> = {}
+
+function loadFoldState(): void {
+  try {
+    chrome.storage.local.get(FOLD_STORE_KEY, (data) => {
+      if (chrome.runtime.lastError) return
+      const saved = data?.[FOLD_STORE_KEY]
+      if (!saved || typeof saved !== 'object') return
+      foldState = saved as Record<string, boolean>
+      for (const [id, sec] of folds) {
+        const open = foldState[id] === true
+        sec.classList.toggle('collapsed', !open)
+        if (open) foldOpenHooks.get(id)?.()
+      }
+    })
+  } catch {
+    // The extension context is gone: folds keep their defaults
+  }
+}
+loadFoldState()
+
+function saveFoldState(id: string, open: boolean): void {
+  foldState = { ...foldState, [id]: open }
+  try {
+    void chrome.storage.local.set({ [FOLD_STORE_KEY]: foldState })
+  } catch {
+    // The extension context is gone: the state lasts until the page reloads
+  }
+}
+
+/** Open or close a folded section and remember it */
+export function setFold(sec: HTMLElement, open: boolean): void {
+  const wasCollapsed = sec.classList.contains('collapsed')
+  sec.classList.toggle('collapsed', !open)
+  const id = sec.dataset.fold
+  if (id) {
+    saveFoldState(id, open)
+    if (open && wasCollapsed) foldOpenHooks.get(id)?.()
+  }
+}
+
+/** Summaries shown after the title of folded sections */
+const summaries: Array<{ el: HTMLElement; text: () => string }> = []
+
+/** Recompute every section summary (after a setting or the language changes) */
+export function refreshSummaries(): void {
+  for (const { el, text } of summaries) el.textContent = text()
+}
+
+EVT.on(EVT.list.settingChange, refreshSummaries)
+EVT.on(EVT.list.langChange, refreshSummaries)
+
+/** 可折疊分區：回傳內容容器（head 點擊收合）。With fold, the section starts
+ * folded and its open state is remembered under that id; summary is a short
+ * text shown after the title, such as how many filters are on. A fixed
+ * section always stays open and its title does nothing on click. */
 export function section(
   host: HTMLDivElement,
-  titleKey: LangTextKey
+  titleKey: LangTextKey,
+  opts: {
+    fold?: string
+    summary?: () => string
+    fixed?: boolean
+    onOpen?: () => void
+  } = {}
 ): HTMLDivElement {
   const sec = document.createElement('div')
   sec.className = 'pwpSC-section'
@@ -21,8 +89,35 @@ export function section(
   const chev = document.createElement('span')
   chev.className = 'pwpSC-chev'
   chev.textContent = '∧'
-  head.append(title, chev)
-  head.addEventListener('click', () => sec.classList.toggle('collapsed'))
+  head.append(title)
+  if (opts.summary) {
+    const sum = document.createElement('small')
+    sum.className = 'pwpSC-secSum'
+    sum.textContent = opts.summary()
+    summaries.push({ el: sum, text: opts.summary })
+    head.append(sum)
+  }
+  if (!opts.fixed) head.append(chev)
+  if (opts.fixed) sec.classList.add('pwpSC-fixed')
+  if (opts.fold) {
+    sec.dataset.fold = opts.fold
+    sec.classList.add('pwpSC-fold')
+    sec.classList.toggle('collapsed', foldState[opts.fold] !== true)
+    folds.set(opts.fold, sec)
+    if (opts.onOpen) foldOpenHooks.set(opts.fold, opts.onOpen)
+    head.setAttribute('role', 'button')
+    head.tabIndex = 0
+    head.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return
+      ev.preventDefault()
+      setFold(sec, sec.classList.contains('collapsed'))
+    })
+  }
+  head.addEventListener('click', () => {
+    if (opts.fixed) return
+    if (opts.fold) setFold(sec, sec.classList.contains('collapsed'))
+    else sec.classList.toggle('collapsed')
+  })
   const body = document.createElement('div')
   body.className = 'pwpSC-secBody'
   sec.append(head, body)
@@ -51,6 +146,7 @@ export function checkRow(
   row.dataset.desc = `_d_${key}`
   const box = document.createElement('input')
   box.type = 'checkbox'
+  box.setAttribute('role', 'switch')
   box.dataset.skey = key
   box.checked = settings.get(key) as boolean
   box.addEventListener('change', () => {
@@ -71,7 +167,7 @@ export function inputRow(
   type: string,
   onChange?: () => void,
   attrs?: { min?: string; max?: string; step?: string }
-): void {
+): HTMLLabelElement {
   const row = document.createElement('label')
   row.className = 'pwpSC-row pwpSC-field'
   row.dataset.key = key
@@ -95,6 +191,7 @@ export function inputRow(
   })
   row.append(name, input)
   host.appendChild(row)
+  return row
 }
 
 /** 下拉選單列（選項固定字串；labelMap 可覆寫顯示文字；懸停半秒顯示介紹；onChange 在寫入後呼叫） */

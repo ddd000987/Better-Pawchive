@@ -444,7 +444,7 @@ describe('engine 抓取進度與空結果說明', () => {
     // 測試 stub 的介面語言為 en
     expect(toastWarning).toHaveBeenCalledTimes(1)
     expect(toastWarning).toHaveBeenCalledWith(
-      'Crawl result is empty: 3 posts were checked and all were excluded by the filters (title 3). Adjust the filters on the Crawl page'
+      'Crawl result is empty: 3 posts were checked and all were excluded by the filters (title 3). Adjust the filters in the “Filter” section of the “Crawl & Download” page'
     )
     settings.set('filterTitle', '')
   })

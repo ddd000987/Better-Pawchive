@@ -45,24 +45,6 @@ function pieces<C extends string>(
 const joinList = (parts: string[]) => parts.join(lang.transl('_listSep'))
 
 const texts: Partial<Record<LangTextKey, () => string>> = {
-  _help_quick_1: () =>
-    single(
-      '_help_quick_1',
-      '_help_quick_1NoHotkey',
-      settings.get('hotkeys').commandToggleCrawlPanel
-    ),
-  _help_quick_2: () =>
-    single(
-      '_help_quick_2',
-      '_help_quick_2NoHotkey',
-      settings.get('hotkeys').commandStartDefaultCrawl
-    ),
-  _help_preview_1: () =>
-    single(
-      '_help_preview_1',
-      '_help_preview_1NoHotkey',
-      settings.get('hotkeys').commandTogglePreviewWork
-    ),
   _d_showFloatingButton: () =>
     single(
       '_d_showFloatingButton',

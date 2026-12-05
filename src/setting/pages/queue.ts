@@ -4,7 +4,7 @@
 import { downloadQueue } from '../../download/DownloadQueue'
 import { lang } from '../../Language'
 import { LangTextKey } from '../../localeTypes'
-import { section, tipCard } from './controls'
+import { tipCard } from './controls'
 import type { CenterContext } from './context'
 
 export class QueueView {
@@ -13,7 +13,8 @@ export class QueueView {
   constructor(private readonly ctx: CenterContext) {}
 
   public build(host: HTMLDivElement): void {
-    const body = section(host, '_secQueue')
+    // Built into a tab of the records section on the download page
+    const body = host
     tipCard(body, '_queueTip')
     this.queueList = document.createElement('div')
     body.appendChild(this.queueList)

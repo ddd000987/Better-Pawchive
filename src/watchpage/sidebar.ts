@@ -28,9 +28,49 @@ import type { WatchRoute } from './listModel'
 
 const SECTION_STATE_KEY = 'pawchiveProWatchSidebarSections'
 
-type CollapsibleSectionKey = 'creators' | 'posts' | 'images'
+export type NavIcon =
+  | 'tag'
+  | 'users'
+  | 'bell'
+  | 'eye'
+  | 'feed'
+  | 'post'
+  | 'image'
+  | 'folder-plus'
+  | 'gear'
+  | 'grid'
+  | 'list'
+  | 'folder'
+  | 'download'
+  | 'upload'
+
+/** A line icon drawn by CSS (mask) so it follows the text color */
+export function navIcon(name: NavIcon): HTMLSpanElement {
+  const icon = el('span', 'w-nav-icon')
+  icon.dataset.icon = name
+  icon.setAttribute('aria-hidden', 'true')
+  return icon
+}
+
+/** A stable hue per folder, so each folder keeps its own color dot */
+export function folderHue(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  return h % 360
+}
+
+function folderDot(folderId: string): HTMLSpanElement {
+  const dot = el('span', 'w-folder-dot')
+  dot.setAttribute('aria-hidden', 'true')
+  if (folderId === UNSORTED_FOLDER_ID) dot.classList.add('is-unsorted')
+  else dot.style.setProperty('--dot-hue', String(folderHue(folderId)))
+  return dot
+}
+
+type CollapsibleSectionKey = 'tracking' | 'creators' | 'posts' | 'images'
 
 interface SectionCollapsedState {
+  tracking?: boolean
   creators?: boolean
   posts?: boolean
   images?: boolean
@@ -191,6 +231,7 @@ function renderFolderList(container: HTMLElement, cfg: FolderListConfig): void {
 
     const mainBtn = el('button', 'w-folder-btn')
     mainBtn.type = 'button'
+    mainBtn.appendChild(folderDot(folder.id))
     mainBtn.appendChild(el('span', 'w-nav-label', folderLabel(folder)))
     mainBtn.appendChild(el('span', 'w-nav-count', String(count)))
     mainBtn.addEventListener('click', () => {
@@ -244,6 +285,7 @@ function renderFolderList(container: HTMLElement, cfg: FolderListConfig): void {
 interface NavSectionParams {
   sectionKey: CollapsibleSectionKey
   heading: string
+  icon: NavIcon
   totalCount: number
   collapsedState: SectionCollapsedState
   /** Adds the section's items to its body */
@@ -252,7 +294,7 @@ interface NavSectionParams {
 
 /** A titled, collapsible sidebar group (creators, favorite posts, images). */
 function renderNavSection(nav: HTMLElement, params: NavSectionParams): void {
-  const { sectionKey, heading, totalCount, collapsedState, fill } = params
+  const { sectionKey, heading, icon, totalCount, collapsedState, fill } = params
   let collapsed = Boolean(collapsedState[sectionKey])
 
   const section = el('section', `w-nav-section w-nav-section-${sectionKey}`)
@@ -263,6 +305,7 @@ function renderNavSection(nav: HTMLElement, params: NavSectionParams): void {
   const caret = el('span', 'w-nav-caret', collapsed ? '▸' : '▾')
   caret.setAttribute('aria-hidden', 'true')
   headBtn.appendChild(caret)
+  headBtn.appendChild(navIcon(icon))
   headBtn.appendChild(el('span', 'w-nav-section-title', heading))
   headBtn.appendChild(el('span', 'w-nav-section-count', String(totalCount)))
 
@@ -285,13 +328,9 @@ function renderNavSection(nav: HTMLElement, params: NavSectionParams): void {
   nav.appendChild(section)
 }
 
-/** Small label above a section's folder list */
-function folderSubLabel(): HTMLElement {
-  return el('div', 'w-nav-sub', lang.transl('_w_foldersHeading'))
-}
-
 /** The "All ..." entry at the top of a favorites section */
 function allItemButton(
+  icon: NavIcon,
   label: string,
   count: number,
   active: boolean,
@@ -299,6 +338,7 @@ function allItemButton(
 ): HTMLButtonElement {
   const btn = el('button', active ? 'w-nav-item is-active' : 'w-nav-item')
   btn.type = 'button'
+  btn.appendChild(navIcon(icon))
   btn.appendChild(el('span', 'w-nav-label', label))
   btn.appendChild(el('span', 'w-nav-count', String(count)))
   btn.addEventListener('click', onClick)
@@ -332,13 +372,6 @@ export function renderSidebar(
   header.appendChild(brand)
 
   const headerActions = el('div', 'w-sidebar-actions')
-  const settingsBtn = el('button', 'w-icon-btn w-settings-btn', '⚙')
-  settingsBtn.type = 'button'
-  settingsBtn.setAttribute('aria-label', lang.transl('_wset_title'))
-  settingsBtn.title = lang.transl('_wset_title')
-  settingsBtn.addEventListener('click', () => callbacks.onOpenSettings())
-  headerActions.appendChild(settingsBtn)
-
   const toggleBtn = el('button', 'w-mobile-toggle')
   toggleBtn.type = 'button'
   toggleBtn.setAttribute('aria-expanded', String(mobileOpen))
@@ -361,6 +394,7 @@ export function renderSidebar(
     route.view === 'tags' ? 'w-nav-item is-active' : 'w-nav-item'
   )
   tagsBtn.type = 'button'
+  tagsBtn.appendChild(navIcon('tag'))
   tagsBtn.appendChild(el('span', 'w-nav-label', lang.transl('_lb_tagsNav')))
   tagsBtn.appendChild(el('span', 'w-nav-count', String(allTagCounts().length)))
   tagsBtn.addEventListener('click', () => callbacks.onNavigate('#/tags'))
@@ -369,23 +403,27 @@ export function renderSidebar(
   nav.appendChild(el('div', 'w-nav-sep'))
 
   renderNavSection(nav, {
-    sectionKey: 'creators',
-    heading: lang.transl('_w_sectionCreators'),
-    totalCount,
+    sectionKey: 'tracking',
+    heading: lang.transl('_wt_secTracking'),
+    icon: 'eye',
+    totalCount: trackedCount,
     collapsedState,
     fill: (body) => {
-      // All creators
-      const allBtn = el(
+      // Tracking
+      const trackingBtn = el(
         'button',
-        route.view === 'all' ? 'w-nav-item is-active' : 'w-nav-item'
+        route.view === 'tracking' ? 'w-nav-item is-active' : 'w-nav-item'
       )
-      allBtn.type = 'button'
-      allBtn.appendChild(
-        el('span', 'w-nav-label', lang.transl('_w_allCreators'))
+      trackingBtn.type = 'button'
+      trackingBtn.appendChild(navIcon('eye'))
+      trackingBtn.appendChild(
+        el('span', 'w-nav-label', lang.transl('_wt_trackingList'))
       )
-      allBtn.appendChild(el('span', 'w-nav-count', String(totalCount)))
-      allBtn.addEventListener('click', () => callbacks.onNavigate('#/all'))
-      body.appendChild(allBtn)
+      trackingBtn.appendChild(el('span', 'w-nav-count', String(trackedCount)))
+      trackingBtn.addEventListener('click', () =>
+        callbacks.onNavigate('#/tracking')
+      )
+      body.appendChild(trackingBtn)
 
       // Updates (creators with unread + total unread badge)
       const updatesBtn = el(
@@ -393,6 +431,7 @@ export function renderSidebar(
         route.view === 'updates' ? 'w-nav-item is-active' : 'w-nav-item'
       )
       updatesBtn.type = 'button'
+      updatesBtn.appendChild(navIcon('bell'))
       updatesBtn.appendChild(
         el('span', 'w-nav-label', lang.transl('_wt_updates'))
       )
@@ -413,33 +452,41 @@ export function renderSidebar(
       )
       body.appendChild(updatesBtn)
 
-      // Tracking
-      const trackingBtn = el(
-        'button',
-        route.view === 'tracking' ? 'w-nav-item is-active' : 'w-nav-item'
-      )
-      trackingBtn.type = 'button'
-      trackingBtn.appendChild(
-        el('span', 'w-nav-label', lang.transl('_wt_trackingList'))
-      )
-      trackingBtn.appendChild(el('span', 'w-nav-count', String(trackedCount)))
-      trackingBtn.addEventListener('click', () =>
-        callbacks.onNavigate('#/tracking')
-      )
-      body.appendChild(trackingBtn)
-
       // New posts feed
       const feedBtn = el(
         'button',
         route.view === 'feed' ? 'w-nav-item is-active' : 'w-nav-item'
       )
       feedBtn.type = 'button'
+      feedBtn.appendChild(navIcon('feed'))
       feedBtn.appendChild(el('span', 'w-nav-label', lang.transl('_wt_feed')))
       feedBtn.addEventListener('click', () => callbacks.onNavigate('#/feed'))
       body.appendChild(feedBtn)
+    },
+  })
+
+  renderNavSection(nav, {
+    sectionKey: 'creators',
+    heading: lang.transl('_w_sectionCreators'),
+    icon: 'users',
+    totalCount,
+    collapsedState,
+    fill: (body) => {
+      // All creators
+      const allBtn = el(
+        'button',
+        route.view === 'all' ? 'w-nav-item is-active' : 'w-nav-item'
+      )
+      allBtn.type = 'button'
+      allBtn.appendChild(navIcon('users'))
+      allBtn.appendChild(
+        el('span', 'w-nav-label', lang.transl('_w_allCreators'))
+      )
+      allBtn.appendChild(el('span', 'w-nav-count', String(totalCount)))
+      allBtn.addEventListener('click', () => callbacks.onNavigate('#/all'))
+      body.appendChild(allBtn)
 
       // Creator folders
-      body.appendChild(folderSubLabel())
       renderFolderList(body, {
         folders,
         activeFolderId: route.view === 'folder' ? route.folderId : null,
@@ -460,18 +507,19 @@ export function renderSidebar(
   renderNavSection(nav, {
     sectionKey: 'posts',
     heading: lang.transl('_fv_favPosts'),
+    icon: 'post',
     totalCount: postTotal,
     collapsedState,
     fill: (body) => {
       body.appendChild(
         allItemButton(
+          'post',
           lang.transl('_fv_allPosts'),
           postTotal,
           route.view === 'posts' && !route.folderId,
           () => callbacks.onNavigate('#/posts')
         )
       )
-      body.appendChild(folderSubLabel())
       renderFolderList(body, {
         folders: sortedFolders(favPostsData),
         activeFolderId:
@@ -492,18 +540,19 @@ export function renderSidebar(
   renderNavSection(nav, {
     sectionKey: 'images',
     heading: lang.transl('_fv_favImages'),
+    icon: 'image',
     totalCount: imageTotal,
     collapsedState,
     fill: (body) => {
       body.appendChild(
         allItemButton(
+          'image',
           lang.transl('_fv_allImages'),
           imageTotal,
           route.view === 'images' && !route.folderId,
           () => callbacks.onNavigate('#/images')
         )
       )
-      body.appendChild(folderSubLabel())
       renderFolderList(body, {
         folders: sortedFolders(favImagesData),
         activeFolderId:
@@ -520,6 +569,17 @@ export function renderSidebar(
   })
 
   body.appendChild(nav)
+
+  // Settings, pinned below the scrolling nav
+  const footer = el('div', 'w-sidebar-footer')
+  const settingsBtn = el('button', 'w-nav-item')
+  settingsBtn.type = 'button'
+  settingsBtn.appendChild(navIcon('gear'))
+  settingsBtn.appendChild(el('span', 'w-nav-label', lang.transl('_wset_title')))
+  settingsBtn.addEventListener('click', () => callbacks.onOpenSettings())
+  footer.appendChild(settingsBtn)
+  body.appendChild(footer)
+
   root.appendChild(body)
 }
 
@@ -528,8 +588,10 @@ function renderNewFolderButton(
   onCreate: (name: string) => Promise<void>
 ): void {
   wrap.replaceChildren()
-  const btn = el('button', 'w-new-folder-btn', lang.transl('_w_newFolder'))
+  const btn = el('button', 'w-new-folder-btn')
   btn.type = 'button'
+  btn.appendChild(navIcon('folder-plus'))
+  btn.appendChild(el('span', 'w-nav-label', lang.transl('_w_newFolder')))
   btn.addEventListener('click', () => {
     wrap.replaceChildren()
     const input = el('input', 'w-inline-input')

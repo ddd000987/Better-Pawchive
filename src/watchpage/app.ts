@@ -3,6 +3,7 @@
 
 import { EVT } from '../EVT'
 import { api } from '../kemono/api'
+import type { KemonoService } from '../kemono/apiTypes'
 import { lang } from '../Language'
 import { favImages, favPosts } from '../watch/collectStore'
 import type { FavImage, FavPost } from '../watch/collectTypes'
@@ -11,11 +12,13 @@ import { runScan, type ScanResult } from '../watch/scanner'
 import { snapshotFromPosts, snapshots } from '../watch/snapshot'
 import { deleteTag, renameTag } from '../watch/tagOps'
 import { creatorsInFolder } from '../watch/watchData'
+import { avatarUrl } from '../watch/watchKey'
 import { watchStore } from '../watch/watchStore'
 import {
   UNSORTED_FOLDER_ID,
   type CreatorSnapshot,
   type WatchedCreator,
+  type WatchSite,
 } from '../watch/watchTypes'
 import { renderCreatorList } from './creatorList'
 import { mountDetailView, type DetailController } from './detail'
@@ -49,16 +52,17 @@ import { openSettingsDialog, type SettingsDialogHandle } from './settingsDialog'
 import { renderSidebar } from './sidebar'
 import { renderTagsToolbar, renderTagsView } from './tagsView'
 import {
+  clampDensity,
   renderFavToolbar,
   renderToolbar,
+  type HeroInfo,
   type RefreshState,
   type ToolbarPopover,
-  type ViewMode,
 } from './toolbar'
 import { exportWatchlist, importWatchlist } from './transfer'
 
-const VIEW_MODE_KEY = 'pawchiveProWatchView'
 const FILTER_KEY = 'pawchiveProWatchFilter'
+const DENSITY_KEY = 'pawchiveProFavDensity'
 
 function loadLabelFilter(): LabelFilter {
   try {
@@ -102,19 +106,34 @@ function saveLabelFilter(filter: LabelFilter): void {
   }
 }
 
-function loadViewMode(): ViewMode {
+type DensityKind = 'posts' | 'images'
+type Density = Record<DensityKind, number>
+
+const DEFAULT_DENSITY: Density = { posts: 4, images: 4 }
+
+/** Creator faces shown in a list heading */
+const HERO_FACES = 4
+
+function loadDensity(): Density {
   try {
-    const saved = window.localStorage.getItem(VIEW_MODE_KEY)
-    if (saved === 'list' || saved === 'grid') return saved
+    const raw = window.localStorage.getItem(DENSITY_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === 'object') {
+      const p = parsed as Partial<Record<DensityKind, unknown>>
+      return {
+        posts: clampDensity(Number(p.posts ?? DEFAULT_DENSITY.posts)),
+        images: clampDensity(Number(p.images ?? DEFAULT_DENSITY.images)),
+      }
+    }
   } catch {
-    // Ignore storage errors (e.g. restricted contexts)
+    // Ignore storage errors and bad data
   }
-  return 'grid'
+  return { ...DEFAULT_DENSITY }
 }
 
-function saveViewMode(mode: ViewMode): void {
+function saveDensity(density: Density): void {
   try {
-    window.localStorage.setItem(VIEW_MODE_KEY, mode)
+    window.localStorage.setItem(DENSITY_KEY, JSON.stringify(density))
   } catch {
     // Ignore storage errors
   }
@@ -136,7 +155,7 @@ export class WatchApp {
   private sort: SortMode = 'name'
   private favPostSort: FavSortMode = 'added'
   private favImageSort: FavSortMode = 'added'
-  private view: ViewMode = loadViewMode()
+  private density: Density = loadDensity()
   private selectMode = false
   private selected = new Set<string>()
   private lastSelectedKey: string | null = null
@@ -165,6 +184,8 @@ export class WatchApp {
     this.mainEl.appendChild(this.noticeEl)
     this.mainEl.appendChild(this.toolbarEl)
     this.mainEl.appendChild(this.contentEl)
+    this.applyDensity()
+    document.addEventListener('keydown', (ev) => this.focusSearchOnSlash(ev))
 
     this.root.className = 'w-layout'
     this.root.replaceChildren(this.sidebarEl, this.mainEl)
@@ -478,6 +499,66 @@ export class WatchApp {
     return sortCreators(filtered, this.sort, this.snaps)
   }
 
+  /** "/" jumps to the search field, unless the user is typing somewhere */
+  private focusSearchOnSlash(ev: KeyboardEvent): void {
+    if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return
+    const target = ev.target
+    if (
+      target instanceof Element &&
+      target.closest('input, textarea, select, [contenteditable="true"]')
+    ) {
+      return
+    }
+    const search = this.toolbarEl.querySelector<HTMLInputElement>(
+      'input[data-role="search"]'
+    )
+    if (!search) return
+    ev.preventDefault()
+    search.focus()
+    search.select()
+  }
+
+  /** Counts and a few creator faces for the list heading */
+  private heroInfo(visibleCreators: WatchedCreator[] = []): HeroInfo {
+    const view = this.route.view
+    const fmt = (n: number): string => n.toLocaleString(lang.htmlLang())
+    let count: string
+    let people: { site: WatchSite; service: KemonoService; creatorId: string }[]
+    if (view === 'posts' || view === 'images') {
+      const store = view === 'posts' ? favPosts : favImages
+      const items: (FavPost | FavImage)[] = this.route.folderId
+        ? store.itemsInFolder(this.route.folderId)
+        : Object.values(store.data.items)
+      people = items
+      count = lang.transl(
+        view === 'posts' ? '_hero_postCount' : '_hero_imageCount',
+        fmt(items.length)
+      )
+    } else {
+      people = visibleCreators
+      count = lang.transl('_hero_creatorCount', fmt(visibleCreators.length))
+    }
+
+    const unique = new Map<string, (typeof people)[number]>()
+    for (const p of people) {
+      const key = `${p.site}/${p.service}/${p.creatorId}`
+      if (!unique.has(key)) unique.set(key, p)
+    }
+    const faces = [...unique.values()].slice(0, HERO_FACES)
+    const fromCreators =
+      view === 'posts' || view === 'images'
+        ? lang.transl('_hero_fromCreators', fmt(unique.size))
+        : ''
+    return {
+      subtitle:
+        unique.size > 0 && fromCreators ? `${count} · ${fromCreators}` : count,
+      avatars: faces.map((p) =>
+        avatarUrl(watchStore.hostFor(p.site), p.service, p.creatorId)
+      ),
+      moreCount: Math.max(0, unique.size - faces.length),
+    }
+  }
+
   private currentListTitle(): string {
     const route = this.route
     if (route.view === 'updates') return lang.transl('_wt_updates')
@@ -672,8 +753,6 @@ export class WatchApp {
   private openSettings(): void {
     this.settingsDialog?.destroy()
     this.settingsDialog = openSettingsDialog({
-      view: this.view,
-      onViewChange: (mode) => this.setView(mode),
       onExport: () => {
         void exportWatchlist().then(() => {
           this.showNotice(lang.transl('_w_exportDone'))
@@ -686,15 +765,6 @@ export class WatchApp {
         this.settingsDialog = null
       },
     })
-  }
-
-  private setView(mode: ViewMode): void {
-    this.view = mode
-    saveViewMode(mode)
-    // The settings dialog can change it on a creator's page, which has no list
-    if (this.route.view === 'creator') return
-    this.renderToolbarOnly()
-    this.renderListContent()
   }
 
   private renderToolbarOnly(): void {
@@ -719,6 +789,7 @@ export class WatchApp {
         kind: this.route.view,
         folders: store.data.folders,
         title: this.currentListTitle(),
+        hero: this.heroInfo(),
         query: this.query,
         labelFilter: this.labelFilter,
         openPopover: this.openPopover,
@@ -726,6 +797,7 @@ export class WatchApp {
         selectMode: this.selectMode,
         selectedCount: this.selected.size,
         selectedTags: this.selectedItemTags(),
+        density: this.density[this.route.view],
         callbacks: {
           onSearchChange: (q) => {
             this.query = q
@@ -742,6 +814,9 @@ export class WatchApp {
             if (isPosts) this.favPostSort = mode
             else this.favImageSort = mode
             this.renderListContent()
+          },
+          onDensityChange: (cols) => {
+            this.setDensity(isPosts ? 'posts' : 'images', cols)
           },
           onToggleSelect: () => {
             this.selectMode = !this.selectMode
@@ -806,11 +881,11 @@ export class WatchApp {
     renderToolbar(this.toolbarEl, {
       data: watchStore.data,
       title: this.currentListTitle(),
+      hero: this.heroInfo(visible),
       query: this.query,
       labelFilter: this.labelFilter,
       openPopover: this.openPopover,
       sort: this.sort,
-      view: this.view,
       selectMode: this.selectMode,
       selectedCount: this.selected.size,
       selectedTags: this.selectedItemTags(),
@@ -832,7 +907,6 @@ export class WatchApp {
           this.sort = mode
           this.renderListContent()
         },
-        onViewChange: (mode) => this.setView(mode),
         onToggleSelect: () => {
           this.selectMode = !this.selectMode
           if (!this.selectMode) {
@@ -927,7 +1001,22 @@ export class WatchApp {
     this.renderListContent()
   }
 
+  /** Columns per row of the favorite posts and images walls */
+  private applyDensity(): void {
+    const kind = this.route.view === 'posts' ? 'posts' : 'images'
+    this.contentEl.style.setProperty('--cols', String(this.density[kind]))
+  }
+
+  private setDensity(kind: DensityKind, cols: number): void {
+    this.density = { ...this.density, [kind]: clampDensity(cols) }
+    saveDensity(this.density)
+    // Only the column count changes: no re-render, the masonry re-lays out
+    // through its resize observer
+    this.applyDensity()
+  }
+
   private renderListContent(): void {
+    this.applyDensity()
     if (this.route.view === 'feed') {
       renderFeedView(this.contentEl, watchStore.data, this.feedCallbacks())
       return
@@ -974,11 +1063,16 @@ export class WatchApp {
         selectMode: this.selectMode,
         selected: this.selected,
         callbacks: {
-          onOpenLightbox: (key) => {
+          onOpenLightbox: (key, from) => {
             this.lightbox?.destroy()
-            this.lightbox = openFavImageLightbox(visible, key, () => {
-              this.lightbox = null
-            })
+            this.lightbox = openFavImageLightbox(
+              visible,
+              key,
+              () => {
+                this.lightbox = null
+              },
+              from
+            )
           },
           onToggleSelect: (key, shiftKey) => {
             this.toggleSelection(
@@ -1044,7 +1138,6 @@ export class WatchApp {
         this.query.trim().length > 0 || hasActiveLabelFilter(this.labelFilter),
       emptyMessage: this.currentEmptyMessage(),
       snaps: this.snaps,
-      view: this.view,
       selectMode: this.selectMode,
       selected: this.selected,
       callbacks: {

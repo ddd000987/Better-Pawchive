@@ -10,6 +10,9 @@ import { states } from '../../store/States'
 export class MountInfoView {
   /** 掛載詳情卡（首頁與下載頁各一份，一起刷新） */
   private mountInfos: HTMLDivElement[] = []
+  /** Opens the crawl caches in the records; when set, a mounted card links
+   * there */
+  public openCaches?: () => void
 
   /** 掛載詳情卡：顯示目前下載目標是哪筆快取、內容與下載狀態 */
   public build(host: HTMLDivElement): void {
@@ -101,6 +104,8 @@ export class MountInfoView {
     }
     for (const box of this.mountInfos) {
       box.innerHTML = ''
+      // The CSS hides the card while nothing is mounted
+      box.classList.toggle('is-none', !mounted)
       for (const line of lines) {
         const div = document.createElement('div')
         div.className = line.title
@@ -123,6 +128,15 @@ export class MountInfoView {
         }
         btn.addEventListener('click', () => void crawlCache.unmount())
         row.appendChild(btn)
+        const open = this.openCaches
+        if (open) {
+          const view = document.createElement('button')
+          view.type = 'button'
+          view.className = 'pwpSC-linkBtn'
+          view.textContent = lang.transl('_mountViewCaches')
+          view.addEventListener('click', open)
+          row.appendChild(view)
+        }
         box.appendChild(row)
       }
     }

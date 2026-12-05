@@ -15,7 +15,7 @@ import { LangTextKey } from '../../localeTypes'
 import { states } from '../../store/States'
 import { toast } from '../../Toast'
 import { fileNamePart, pickJsonFile, saveJsonFile } from '../../utils/jsonFile'
-import { btnRow, checkRow, section, tipCard } from './controls'
+import { btnRow, checkRow, tipCard } from './controls'
 import type { CenterContext } from './context'
 
 export class CacheView {
@@ -24,7 +24,8 @@ export class CacheView {
   constructor(private readonly ctx: CenterContext) {}
 
   public build(host: HTMLDivElement): void {
-    const body = section(host, '_secCache')
+    // Built into a tab of the records section on the download page
+    const body = host
     tipCard(body, '_cacheTip')
     checkRow(body, 'autoMountCache', '_f_autoMountCache')
     btnRow(body, [

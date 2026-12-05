@@ -25,20 +25,17 @@ describe('hotkeyText', () => {
   })
 
   it('names the bound combo, and drops it when unbound', () => {
-    const crawl = label(defaultHotkeys.commandStartDefaultCrawl)
-    expect(hotkeyText('_help_quick_2')).toBe(
-      lang.transl('_help_quick_2', crawl)
+    const toggle = label(defaultHotkeys.commandToggleCrawlPanel)
+    expect(hotkeyText('_d_showFloatingButton')).toBe(
+      lang.transl('_d_showFloatingButton', toggle)
     )
-    expect(hotkeyText('_help_quick_2')).toContain(crawl)
+    expect(hotkeyText('_d_showFloatingButton')).toContain(toggle)
     settings.set('hotkeys', {
       ...defaultHotkeys,
-      commandStartDefaultCrawl: undefined,
+      commandToggleCrawlPanel: undefined,
     })
-    expect(hotkeyText('_help_quick_2')).toBe(
-      lang.transl('_help_quick_2NoHotkey')
-    )
-    expect(hotkeyText('_d_showFloatingButton')).toContain(
-      label(defaultHotkeys.commandToggleCrawlPanel)
+    expect(hotkeyText('_d_showFloatingButton')).toBe(
+      lang.transl('_d_showFloatingButtonNoHotkey')
     )
   })
 
@@ -54,7 +51,7 @@ describe('hotkeyText', () => {
       ...defaultHotkeys,
       commandTogglePreviewWork: combo,
     })
-    expect(hotkeyText('_help_preview_1')).toContain(label(combo))
+    expect(hotkeyText('_help_hotkey_1')).toContain(label(combo))
   })
 
   it('lists only the bound panel hotkeys', () => {
@@ -102,7 +99,7 @@ describe('hotkeyText', () => {
     lang.applyUserLang('zh-tw')
     settings.set('hotkeys', {})
     expect(hotkeyText('_help_hotkey_1')).toBe(
-      '目前沒有設定快捷鍵，可以在「通用」頁設定。'
+      '目前沒有設定快捷鍵，可以在「通用設定」頁設定。'
     )
   })
 })

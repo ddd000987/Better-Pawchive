@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   buildInnerSlices,
   buildOuterCells,
-  clampCenter,
   DEAD_ZONE,
   hitTest,
   INNER_OUTER,
-  MENU_RADIUS,
+  menuExtent,
   OUTER_OUTER,
+  placeMenu,
   RATING_DEG,
   RATING_INNER,
   RATING_OUTER,
@@ -99,6 +99,7 @@ describe('radialGeometry', () => {
       highlight: { kind: 'inner', sliceIndex: 0 },
       expanded: true,
       ratingCell: null,
+      lockedCell: null,
     })
   })
 
@@ -115,6 +116,7 @@ describe('radialGeometry', () => {
       expanded: true,
       // A folder cell opens its rating ring
       ratingCell: 1,
+      lockedCell: null,
     })
   })
 
@@ -125,84 +127,271 @@ describe('radialGeometry', () => {
     expect(ok.highlight).toEqual({ kind: 'inner', sliceIndex: 1 })
   })
 
-  it('keeps the menu inside the viewport', () => {
-    const pad = MENU_RADIUS + VIEWPORT_MARGIN
-    expect(clampCenter({ x: 0, y: 0 }, { width: 1000, height: 1000 })).toEqual({
-      x: pad,
-      y: pad,
+  it('lays out favorite at 180 and the rest clockwise when flipped', () => {
+    const slices = buildInnerSlices(new Set(), 180)
+    expect(slices.map((s) => [s.kind, s.angle])).toEqual([
+      ['favorite', 180],
+      ['download', 270],
+      ['more', 0],
+      ['remove', 90],
+    ])
+  })
+
+  it('hits slices, folders, and ratings correctly when startAngle is 180', () => {
+    const flipped = (over: Partial<HitTestState> = {}) =>
+      state({ innerSlices: buildInnerSlices(new Set(), 180), ...over })
+
+    // Straight below center selects favorite and opens the folder ring
+    const favHit = hitTest(flipped(), at(180, (DEAD_ZONE + INNER_OUTER) / 2))
+    expect(favHit).toEqual({
+      highlight: { kind: 'inner', sliceIndex: 0 },
+      expanded: true,
+      ratingCell: null,
+      lockedCell: null,
     })
-    expect(clampCenter({ x: 10, y: 10 }, { width: 200, height: 200 })).toEqual({
-      x: 100,
-      y: 100,
+
+    // Straight above center selects the opposite slice ("more")
+    const oppHit = hitTest(flipped(), at(0, (DEAD_ZONE + INNER_OUTER) / 2))
+    expect(oppHit).toEqual({
+      highlight: { kind: 'inner', sliceIndex: 2 },
+      expanded: false,
+      ratingCell: null,
+      lockedCell: null,
+    })
+
+    // Folder cells are centered around 180 deg (2 folders + new -> 152, 180, 208)
+    const cell0 = hitTest(
+      flipped({ expanded: true }),
+      at(180 - 28, OUTER_OUTER - 20)
+    )
+    expect(cell0.highlight).toEqual({ kind: 'outer', cellIndex: 0 })
+
+    // Flicking straight down selects folder 1 and locks its rating ring
+    const far = RATING_OUTER + 120
+    const flick = hitTest(flipped(), at(180, far))
+    expect(flick).toEqual({
+      highlight: { kind: 'rating', cellIndex: 1, rating: 3 },
+      expanded: true,
+      ratingCell: 1,
+      lockedCell: 1,
     })
   })
 
-  describe('rating ring', () => {
-    const midRating = (RATING_INNER + RATING_OUTER) / 2
-    // Folder "A" (cell 1) is centered on 0 deg; ratings 1-5 around it
-    const open = () => state({ expanded: true, ratingCell: 1 })
+  it('computes menuExtent accurately', () => {
+    const oneFolder = buildOuterCells([{ id: 'a', name: 'A' }])
+    const ext = menuExtent(0, oneFolder)
+    expect(ext.up).toBe(RATING_OUTER)
+    expect(ext.down).toBe(INNER_OUTER)
 
-    it('picks a rating around the folder cell', () => {
-      expect(hitTest(open(), at(0, midRating)).highlight).toEqual({
-        kind: 'rating',
-        cellIndex: 1,
-        rating: 3,
+    // With no folders, only the "new" cell is present and reaches OUTER_OUTER
+    const noFolders = buildOuterCells([])
+    const extNoFolders = menuExtent(0, noFolders)
+    expect(extNoFolders.up).toBe(OUTER_OUTER)
+    expect(extNoFolders.down).toBe(INNER_OUTER)
+  })
+
+  it('places the menu with orientation flip near the top and clamps to viewport', () => {
+    const threeFolders = buildOuterCells([
+      { id: '1', name: 'One' },
+      { id: '2', name: 'Two' },
+      { id: '3', name: 'Three' },
+    ])
+    const vp = { width: 1000, height: 1000 }
+
+    // 150px from top: flips to 180 and stays at y = 150 without shifting
+    const ext180 = menuExtent(180, threeFolders)
+    expect(ext180.up).toBe(INNER_OUTER)
+    expect(placeMenu({ x: 500, y: 150 }, vp, threeFolders)).toEqual({
+      center: { x: 500, y: 150 },
+      startAngle: 180,
+    })
+
+    // Middle of viewport: keeps startAngle 0 and unchanged center
+    expect(placeMenu({ x: 500, y: 500 }, vp, threeFolders)).toEqual({
+      center: { x: 500, y: 500 },
+      startAngle: 0,
+    })
+
+    // Near bottom: keeps startAngle 0 and shifts up only as much as needed
+    const ext0 = menuExtent(0, threeFolders)
+    expect(placeMenu({ x: 500, y: 950 }, vp, threeFolders)).toEqual({
+      center: { x: 500, y: vp.height - ext0.down - VIEWPORT_MARGIN },
+      startAngle: 0,
+    })
+
+    // Viewport smaller than menu: centers in both axes
+    expect(
+      placeMenu({ x: 10, y: 10 }, { width: 200, height: 200 }, threeFolders)
+    ).toEqual({
+      center: { x: 100, y: 100 },
+      startAngle: 0,
+    })
+  })
+
+  describe('flick-through', () => {
+    it('selects non-favorite inner slices far past INNER_OUTER', () => {
+      const far = RATING_OUTER + 120
+      expect(hitTest(state(), at(90, far)).highlight).toEqual({
+        kind: 'inner',
+        sliceIndex: 1,
       })
-      expect(hitTest(open(), at(2 * RATING_DEG, midRating)).highlight).toEqual({
+      expect(hitTest(state(), at(180, far)).highlight).toEqual({
+        kind: 'inner',
+        sliceIndex: 2,
+      })
+      expect(hitTest(state(), at(270, far)).highlight).toEqual({
+        kind: 'inner',
+        sliceIndex: 3,
+      })
+      // Disabled slice stays none even far out
+      expect(hitTest(state({}, ['download']), at(90, far)).highlight).toEqual({
+        kind: 'none',
+      })
+    })
+
+    it('flicking past RATING_OUTER still selects the rating cell and locks the folder', () => {
+      const far = RATING_OUTER + 120
+      // Flick straight out from closed state along 0 deg (folder "A", cell 1)
+      const direct = hitTest(state(), at(0, far))
+      expect(direct).toEqual({
+        highlight: { kind: 'rating', cellIndex: 1, rating: 3 },
+        expanded: true,
+        ratingCell: 1,
+        lockedCell: 1,
+      })
+      // With cell 1 locked, far out at +2*RATING_DEG picks 5★
+      const locked = hitTest(
+        state({ expanded: true, ratingCell: 1, lockedCell: 1 }),
+        at(2 * RATING_DEG, far)
+      )
+      expect(locked.highlight).toEqual({
         kind: 'rating',
         cellIndex: 1,
         rating: 5,
       })
-      expect(hitTest(open(), at(-2 * RATING_DEG, midRating)).highlight).toEqual(
-        { kind: 'rating', cellIndex: 1, rating: 1 }
-      )
     })
 
-    it('highlights nothing past the rings it covers', () => {
-      expect(hitTest(open(), at(4 * RATING_DEG, midRating)).highlight).toEqual({
-        kind: 'none',
-      })
-    })
-
-    it('does not pick a rating before its folder cell opened the ring', () => {
-      const r = hitTest(state({ expanded: true }), at(0, midRating))
-      expect(r.highlight).toEqual({ kind: 'none' })
-    })
-
-    it('closes the rating ring on the new folder cell', () => {
+    it('flicking past OUTER_OUTER over non-folder outer cell keeps selecting it', () => {
       // Cell 2 ("new") is at +28 deg
-      const r = hitTest(open(), at(28, OUTER_OUTER - 20))
+      const r = hitTest(state({ expanded: true }), at(28, RATING_OUTER + 80))
       expect(r).toEqual({
         highlight: { kind: 'outer', cellIndex: 2 },
         expanded: true,
         ratingCell: null,
+        lockedCell: null,
       })
     })
   })
 
-  describe('nothing to pick', () => {
-    it('in the center', () => {
-      const r = hitTest(state({ expanded: true, ratingCell: 1 }), at(0, 5))
+  describe('rating ring and lock', () => {
+    const midRating = (RATING_INNER + RATING_OUTER) / 2
+    // Folder "A" (cell 1) is centered on 0 deg; ratings 1-5 around it
+    const locked = () => state({ expanded: true, ratingCell: 1, lockedCell: 1 })
+
+    it('picks a rating around the locked folder cell', () => {
+      expect(hitTest(locked(), at(0, midRating)).highlight).toEqual({
+        kind: 'rating',
+        cellIndex: 1,
+        rating: 3,
+      })
+      expect(
+        hitTest(locked(), at(2 * RATING_DEG, midRating)).highlight
+      ).toEqual({
+        kind: 'rating',
+        cellIndex: 1,
+        rating: 5,
+      })
+      expect(
+        hitTest(locked(), at(-2 * RATING_DEG, midRating)).highlight
+      ).toEqual({ kind: 'rating', cellIndex: 1, rating: 1 })
+    })
+
+    it('highlights nothing past the rating arc angles while keeping the lock', () => {
+      const r = hitTest(locked(), at(4 * RATING_DEG, midRating))
+      expect(r).toEqual({
+        highlight: { kind: 'none' },
+        expanded: true,
+        ratingCell: 1,
+        lockedCell: 1,
+      })
+    })
+
+    it('locks folder X when crossing OUTER_OUTER and keeps it even over neighbour Y', () => {
+      // Enter rating ring over folder "A" (cell 1, 0 deg)
+      const entered = hitTest(state({ expanded: true }), at(0, midRating))
+      expect(entered).toEqual({
+        highlight: { kind: 'rating', cellIndex: 1, rating: 3 },
+        expanded: true,
+        ratingCell: 1,
+        lockedCell: 1,
+      })
+      // Drift angle to -28 deg (directly over neighbour folder 0) while still past OUTER_OUTER
+      const drifted = hitTest(
+        state({
+          expanded: entered.expanded,
+          ratingCell: entered.ratingCell,
+          lockedCell: entered.lockedCell,
+        }),
+        at(-28, midRating)
+      )
+      // Still bound to folder 1 (at -28 deg, cell 1's 1★ sits at -36 deg ± 9 deg)
+      expect(drifted).toEqual({
+        highlight: { kind: 'rating', cellIndex: 1, rating: 1 },
+        expanded: true,
+        ratingCell: 1,
+        lockedCell: 1,
+      })
+    })
+
+    it('releases the rating lock after moving back inside OUTER_OUTER', () => {
+      const backInside = hitTest(locked(), at(-28, OUTER_OUTER - 20))
+      expect(backInside).toEqual({
+        highlight: { kind: 'outer', cellIndex: 0 },
+        expanded: true,
+        ratingCell: 0,
+        lockedCell: null,
+      })
+      // Crossing OUTER_OUTER again now locks neighbour folder 0
+      const relocked = hitTest(
+        state({
+          expanded: backInside.expanded,
+          ratingCell: backInside.ratingCell,
+          lockedCell: backInside.lockedCell,
+        }),
+        at(-28, midRating)
+      )
+      expect(relocked).toEqual({
+        highlight: { kind: 'rating', cellIndex: 0, rating: 3 },
+        expanded: true,
+        ratingCell: 0,
+        lockedCell: 0,
+      })
+    })
+
+    it('closes the rating ring on the new folder cell', () => {
+      // Cell 2 ("new") is at +28 deg
+      const r = hitTest(locked(), at(28, OUTER_OUTER - 20))
+      expect(r).toEqual({
+        highlight: { kind: 'outer', cellIndex: 2 },
+        expanded: true,
+        ratingCell: null,
+        lockedCell: null,
+      })
+    })
+  })
+
+  describe('dead zone cancels', () => {
+    it('returns none and clears expanded/rating/lock in the center', () => {
+      const r = hitTest(
+        state({ expanded: true, ratingCell: 1, lockedCell: 1 }),
+        at(0, 5)
+      )
       expect(r).toEqual({
         highlight: { kind: 'none' },
         expanded: false,
         ratingCell: null,
+        lockedCell: null,
       })
-    })
-
-    it('outside the open rings', () => {
-      expect(hitTest(state(), at(90, INNER_OUTER + 10)).highlight).toEqual({
-        kind: 'none',
-      })
-      expect(
-        hitTest(state({ expanded: true }), at(0, OUTER_OUTER + 10)).highlight
-      ).toEqual({ kind: 'none' })
-      expect(
-        hitTest(
-          state({ expanded: true, ratingCell: 1 }),
-          at(0, RATING_OUTER + 10)
-        ).highlight
-      ).toEqual({ kind: 'none' })
     })
   })
 })

@@ -4,7 +4,7 @@
 import { lang } from '../../Language'
 import { log } from '../../Log'
 import { toast } from '../../Toast'
-import { btnRow, copyFallback, section } from './controls'
+import { btnRow, copyFallback } from './controls'
 
 export class LogView {
   /** 日誌區列表容器與重繪節流計時器 */
@@ -13,7 +13,8 @@ export class LogView {
 
   /** 日誌區：顯示 Log 緩衝區內容（debug 訊息不進緩衝區，所以不會出現在這裡） */
   public build(host: HTMLDivElement): void {
-    const body = section(host, '_secLog')
+    // Built into a tab of the records section on the download page
+    const body = host
     btnRow(body, [
       { labelKey: '_logCopy', onClick: () => void this.copyLog() },
       { labelKey: '_logClear', onClick: () => log.clear() },

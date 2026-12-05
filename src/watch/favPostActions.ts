@@ -2,9 +2,13 @@
 /* Save / move / remove a favorite post, with the toasts the on-site entry
  * points (post page button, card button) share. */
 
+import { EVT } from '../EVT'
 import { lang } from '../Language'
 import { toast } from '../Toast'
 import type { KemonoService } from '../kemono/apiTypes'
+import { states } from '../store/States'
+import { store } from '../store/Store'
+import type { IDData } from '../store/StoreType'
 import type { Rating } from './collectTypes'
 import { favPosts } from './collectStore'
 import { sanitizeRating } from './labels'
@@ -94,5 +98,17 @@ export async function removePostFromFav(target: FavPostTarget): Promise<void> {
     toast.success(lang.transl('_fs_removed'))
   } catch (err) {
     toast.error(lang.transl('_ws_saveFailed', String(err)))
+  }
+}
+
+/** Crawl and download a single post, or queue it when a crawl/download is busy */
+export function downloadFavPost(target: FavPostTarget): void {
+  const postKey = `${target.service}/${target.creatorId}/${target.postId}`
+  const idData: IDData = { id: postKey, type: 'post' }
+  if (states.busy || states.hasDownloadTask) {
+    store.waitingIdList.push(idData)
+    toast.show(lang.transl('_queuedN', '1'))
+  } else {
+    EVT.fire('crawlIdList', [idData])
   }
 }

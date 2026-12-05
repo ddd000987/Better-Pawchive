@@ -17,12 +17,10 @@ import { EVT } from '../EVT'
 import { lang } from '../Language'
 import { keepInBody } from '../PageRoots'
 import { settings } from '../setting/Settings'
-import { states } from '../store/States'
-import { store } from '../store/Store'
-import type { IDData } from '../store/StoreType'
 import { toast } from '../Toast'
 import { favPosts } from '../watch/collectStore'
 import {
+  downloadFavPost,
   folderDisplayName,
   makeFavPostTarget,
   removePostFromFav,
@@ -399,14 +397,7 @@ class ThumbFavButton {
 
   private download(target: FavPostTarget): void {
     this.hideNow()
-    const postKey = `${target.service}/${target.creatorId}/${target.postId}`
-    const idData: IDData = { id: postKey, type: 'post' }
-    if (states.busy || states.hasDownloadTask) {
-      store.waitingIdList.push(idData)
-      toast.show(lang.transl('_queuedN', '1'))
-    } else {
-      EVT.fire('crawlIdList', [idData])
-    }
+    downloadFavPost(target)
   }
 }
 

@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Changed
+
+- New gallery look for the watch page and the settings center: calm neutral surfaces, one warm accent, and both light and dark themes that follow the system.
+- Favorite images are laid out as a masonry wall that keeps each image's own shape, with the title and creator shown on hover. Clicking an image grows it into the lightbox.
+- Favorite posts show a tall cover with the title and creator underneath.
+- The page background takes on a soft tint from the artwork under the pointer.
+- Watch page lists open with a large heading: the section, the title, the counts and a few creator faces. The search, sort and filter bar below it stays at the top while scrolling; press / to jump to the search field.
+- Watch page sidebar: line icons for each view, a color dot for each folder, and quiet group labels in place of the colored rails.
+- Watch page notices appear as a toast at the bottom of the page.
+- Settings center: switches in place of checkboxes, and sections without boxes. Crawling, downloading and naming are on one “Crawl & Download” page, which replaces the Home, Crawl and Naming pages; the other side menu pages are now “Watchlist & Favorites”, “Preview settings” and “General settings”. The page follows the order of a run. It opens with one card for this page, with a large ring for the crawl or download progress, the current state, what was found (posts, files and files left to download) and the crawl buttons, with a “Pick posts” toggle beside them for manual pick; the per-file progress bars and the mounted cache (with a link to it in the records) show under the card only when there is something to show. Next come buttons to choose which kinds of files to download (with how many of each were found), together with the options that change what a crawl finds: original images, post text, and dropping covers while crawling (the Cover button is greyed out while that is on, so the two no longer conflict); then the filters, grouped into content, range and size, with services picked as chips and a button to reset them all; then the naming rule as tags you can remove or add with a click. Speed and flow (download threads, download and crawl intervals, auto start and file order) and records (download queue, log and crawl caches, as tabs) are folded below. Folded sections show a short summary of what is set and remember whether they were left open. While a crawl runs, a note explains why the file kinds and naming are locked. On Kemono the settings center opens on the Watchlist page. The download button and the number of files left stay in a bar at the bottom of every page. Help sits at the bottom of the side menu, and the header shows the version.
+- The floating button on the site shows the paw mark and a ring with the crawl or download progress, so progress is visible while the settings center is closed. It no longer always opens the Preview page: the settings center opens on the page it was closed on, or on “Crawl & Download” the first time after the page loads.
+
+### Added
+
+- Favorite posts and images: a slider sets the number of columns per row (remembered for each).
+- Settings center, Watchlist & Favorites page: one button at the top opens the watch page (with the unread count); the newest unread posts of tracked creators (open one to mark it read, or mark all as read); when tracking last checked, how many creators failed, the auto check interval, and a “Check now” button for this site's tracked creators; and a button for each folder and for favorite posts and images, with counts, that opens it on the watch page.
+
+### Removed
+
+- Watch page: the list view for watched creators; creators are always shown as cards.
+
 ## [1.2.2] - 2026-11-28
 
 ### Added

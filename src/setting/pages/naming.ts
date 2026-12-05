@@ -1,16 +1,18 @@
 /* license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt */
-/* 設定中心：命名分頁（規則輸入、預覽、使用說明、範例、可用標籤） */
+/* 設定中心：下載頁的「命名細節」折疊區（規則輸入、預覽、使用說明、範例、可用標籤），
+ * plus the unsafe-character warning shown under the naming tags */
 
 import { fileName } from '../../filename/FileName'
 import { lang } from '../../Language'
 import { LangTextKey } from '../../localeTypes'
+import { addTag } from '../namingTokens'
 import { settings } from '../Settings'
 import { store } from '../../store/Store'
 import { toast } from '../../Toast'
-import { copyFallback, helpItem, inputRow, section } from './controls'
+import { copyFallback, helpItem, inputRow } from './controls'
 
 /** 命名標籤一覽：token → 說明文案 key（與 FileName.buildSchema 對齊） */
-const NAMING_TAGS: Array<{ token: string; descKey: LangTextKey }> = [
+export const NAMING_TAGS: Array<{ token: string; descKey: LangTextKey }> = [
   { token: '{service}', descKey: '_nt_service' },
   { token: '{creator}', descKey: '_nt_creator' },
   { token: '{creator_alias}', descKey: '_nt_creator_alias' },
@@ -51,31 +53,37 @@ const NAMING_EXAMPLES: Array<{ rule: string; descKey: LangTextKey }> = [
   },
 ]
 
+/** A small heading inside the naming details section */
+function subHead(host: HTMLDivElement, key: LangTextKey): void {
+  const head = document.createElement('div')
+  head.className = 'pwpSC-subHead'
+  head.dataset.xztext = key
+  head.textContent = lang.transl(key)
+  host.appendChild(head)
+}
+
 export class NamingView {
   private namingPreview!: HTMLDivElement
   private namingWarn?: HTMLDivElement
 
-  public build(host: HTMLDivElement): void {
+  /** Build into the "more naming options" dialog: the rule as text, its
+   * preview, examples, every tag (click to add) and a short help */
+  public build(body: HTMLDivElement): void {
     const onChange = () => this.refresh()
-    const body = section(host, '_secNaming')
-    inputRow(body, 'namingRule', '_f_namingRule', 'text', onChange)
+    inputRow(
+      body,
+      'namingRule',
+      '_f_namingRule',
+      'text',
+      onChange
+    ).classList.add('pwpSC-namingRuleRow')
     this.namingPreview = document.createElement('div')
     this.namingPreview.className = 'pwpSC-row pwpSC-status'
     body.appendChild(this.namingPreview)
-    this.namingWarn = document.createElement('div')
-    this.namingWarn.className = 'pwpSC-row pwpSC-status'
-    this.namingWarn.hidden = true
-    body.appendChild(this.namingWarn)
     this.refresh()
 
-    // 使用說明
-    const helpBody = section(host, '_namingHelpTitle')
-    for (let i = 1; i <= 5; i++) {
-      helpItem(helpBody, `_namingHelp${i}` as LangTextKey)
-    }
-
-    // 規則範例：規則用 code 顯示，按鈕複製整條規則
-    const exBody = section(host, '_namingExamplesTitle')
+    // 規則範例：規則用 code 顯示，按鈕套用或複製整條規則
+    subHead(body, '_namingExamplesTitle')
     for (const { rule, descKey } of NAMING_EXAMPLES) {
       const row = document.createElement('div')
       row.className = 'pwpSC-row pwpSC-exRow'
@@ -90,13 +98,22 @@ export class NamingView {
       btn.type = 'button'
       btn.dataset.xztext = '_copy'
       btn.textContent = lang.transl('_copy')
-      btn.addEventListener('click', () => void this.copyTag(rule))
-      row.append(code, desc, btn)
-      exBody.appendChild(row)
+      btn.addEventListener('click', () => void this.copyText(rule))
+      const use = document.createElement('button')
+      use.type = 'button'
+      use.dataset.xztext = '_namingApply'
+      use.textContent = lang.transl('_namingApply')
+      use.addEventListener('click', () => {
+        settings.set('namingRule', rule)
+        this.refresh()
+        toast.success(lang.transl('_namingApplied'))
+      })
+      row.append(code, desc, use, btn)
+      body.appendChild(row)
     }
 
-    // 可用標籤：每顆按鈕點了直接複製 token
-    const tagsBody = section(host, '_namingTagsTitle')
+    // 可用標籤：點一下加入規則（同下載頁的標記按鈕）；{ext} 固定在最後，只列出說明
+    subHead(body, '_namingTagsTitle')
     const grid = document.createElement('div')
     grid.className = 'pwpSC-row pwpSC-tagGrid'
     grid.dataset.key = '_namingTagsTitle'
@@ -107,22 +124,45 @@ export class NamingView {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.textContent = token
-      btn.title = lang.transl(descKey)
-      btn.dataset.xztitle = descKey
-      btn.addEventListener('click', () => void this.copyTag(token))
+      if (token === '{ext}') {
+        btn.disabled = true
+      } else {
+        btn.addEventListener('click', () => {
+          settings.set('namingRule', addTag(settings.get('namingRule'), token))
+          this.refresh()
+          toast.success(lang.transl('_tagAdded', token))
+        })
+      }
       const desc = document.createElement('span')
       desc.dataset.xztext = descKey
       desc.textContent = lang.transl(descKey)
       row.append(btn, desc)
       grid.appendChild(row)
     }
-    tagsBody.appendChild(grid)
+    body.appendChild(grid)
+
+    // 使用說明：放最後，小字
+    subHead(body, '_namingHelpTitle')
+    for (let i = 1; i <= 3; i++) {
+      helpItem(body, `_namingHelp${i}` as LangTextKey).classList.add(
+        'pwpSC-namingNote'
+      )
+    }
+  }
+
+  /** The unsafe-character warning, shown under the naming tags */
+  public buildWarning(host: HTMLDivElement): void {
+    this.namingWarn = document.createElement('div')
+    this.namingWarn.className = 'pwpSC-row pwpSC-status pwpSC-nameWarn'
+    this.namingWarn.hidden = true
+    host.appendChild(this.namingWarn)
+    this.refreshWarning()
   }
 
   /** 命名規則預覽（有抓取結果時顯示第一條的檔名；頁面未建好時不動作） */
   public refresh(): void {
-    if (!this.namingPreview) return
     this.refreshWarning()
+    if (!this.namingPreview) return
     const first = store.result[0]
     if (!first) {
       this.namingPreview.textContent = lang.transl('_namingNoPreview')
@@ -157,8 +197,8 @@ export class NamingView {
         : lang.transl('_namingUnsafeChars', [...chars].join(' '))
   }
 
-  /** 複製命名標籤（Clipboard API 優先，失敗退回 textarea 方案） */
-  private async copyTag(tag: string): Promise<void> {
+  /** 複製範例規則（Clipboard API 優先，失敗退回 textarea 方案） */
+  private async copyText(tag: string): Promise<void> {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(tag)

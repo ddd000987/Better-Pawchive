@@ -14,28 +14,208 @@
   word-break: break-word;
 }
 
-// 設定中心開關按鈕（面板本身為置中 modal 大框）
-#pwpPanelBtn {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 2147483646;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #ccc;
-  border-radius: 50%;
-  background: #fff;
-  font-size: 18px;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+// Look for everything the extension draws on the site: neutral grays close
+// to pixiv's own light and dark themes, pixiv blue as the one accent, and the
+// system theme.
+// Tokens are scoped to our own roots so the host page is never touched.
+#pwpPanelBtn,
+#pwpSCBackdrop,
+#pwpSettingsCenter,
+#pwpSCDescTip {
+  --pwp-bg: rgba(28, 28, 30, 0.97);
+  --pwp-solid: #1c1c1e;
+  --pwp-chrome: rgba(255, 255, 255, 0.025);
+  --pwp-card: rgba(255, 255, 255, 0.04);
+  --pwp-group: rgba(255, 255, 255, 0.045);
+  --pwp-input: rgba(0, 0, 0, 0.25);
+  --pwp-hover: rgba(255, 255, 255, 0.06);
+  --pwp-active: rgba(255, 255, 255, 0.1);
+  --pwp-btn: rgba(255, 255, 255, 0.07);
+  --pwp-line: rgba(255, 255, 255, 0.08);
+  --pwp-line-strong: rgba(255, 255, 255, 0.15);
+  --pwp-fg: #e4e4e6;
+  --pwp-fg-strong: #ffffff;
+  --pwp-muted: #98989d;
+  --pwp-faint: #6c6c70;
+  --pwp-accent: #0096fa;
+  --pwp-accent-text: #3fb0ff;
+  --pwp-accent-fg: #ffffff;
+  --pwp-accent-soft: rgba(0, 150, 250, 0.16);
+  --pwp-accent-line: rgba(0, 150, 250, 0.45);
+  --pwp-ok: #5fd39a;
+  --pwp-ok-fg: #062114;
+  --pwp-warn: #ffb74d;
+  --pwp-warn-text: #f3d6a6;
+  --pwp-warn-soft: rgba(255, 159, 10, 0.1);
+  --pwp-warn-line: rgba(255, 159, 10, 0.45);
+  --pwp-err: #ff6f6f;
+  --pwp-tipbg: rgba(38, 38, 40, 0.98);
+  --pwp-scrim: rgba(0, 0, 0, 0.5);
+  --pwp-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --pwp-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --pwp-font-display:
+    'Microsoft JhengHei UI', 'PingFang TC', 'Hiragino Sans', 'Yu Gothic UI',
+    system-ui, sans-serif;
+  --pwp-font-text:
+    'Microsoft JhengHei UI', 'PingFang TC', 'Hiragino Sans', 'Yu Gothic UI',
+    'Microsoft YaHei UI', system-ui, sans-serif;
+  color-scheme: dark;
 }
 
-// 設定中心（PBD 風格簡化版：置中深色 modal、左側欄、頂部搜尋、可折疊分區）
+@media (prefers-color-scheme: light) {
+  #pwpPanelBtn,
+  #pwpSCBackdrop,
+  #pwpSettingsCenter,
+  #pwpSCDescTip {
+    --pwp-bg: rgba(245, 245, 245, 0.97);
+    --pwp-solid: #f5f5f5;
+    --pwp-chrome: rgba(255, 255, 255, 0.7);
+    --pwp-card: #ffffff;
+    --pwp-group: #ffffff;
+    --pwp-input: rgba(0, 0, 0, 0.04);
+    --pwp-hover: rgba(0, 0, 0, 0.05);
+    --pwp-active: rgba(0, 0, 0, 0.075);
+    --pwp-btn: rgba(0, 0, 0, 0.05);
+    --pwp-line: rgba(0, 0, 0, 0.08);
+    --pwp-line-strong: rgba(0, 0, 0, 0.16);
+    --pwp-fg: #3d3d3d;
+    --pwp-fg-strong: #1f1f1f;
+    --pwp-muted: #6e6e73;
+    --pwp-faint: #9a9a9f;
+    --pwp-accent: #0096fa;
+    --pwp-accent-text: #0075c2;
+    --pwp-accent-fg: #ffffff;
+    --pwp-accent-soft: rgba(0, 150, 250, 0.1);
+    --pwp-accent-line: rgba(0, 150, 250, 0.4);
+    --pwp-ok: #1d8a57;
+    --pwp-ok-fg: #ffffff;
+    --pwp-warn: #b86e00;
+    --pwp-warn-text: #7a4b00;
+    --pwp-warn-soft: rgba(255, 159, 10, 0.12);
+    --pwp-warn-line: rgba(184, 110, 0, 0.45);
+    --pwp-err: #cf3636;
+    --pwp-tipbg: rgba(255, 255, 255, 0.98);
+    --pwp-scrim: rgba(0, 0, 0, 0.3);
+    --pwp-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+    color-scheme: light;
+  }
+}
+
+// Floating button: a bare paw mark (no frame) with a progress ring (FloatingButton.ts)
+#pwpPanelBtn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483646;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--pwp-accent);
+  cursor: pointer;
+  // A soft shadow keeps the bare mark readable on any page background
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
+  display: grid;
+  place-items: center;
+  transition: transform 0.25s var(--pwp-ease);
+
+  &:hover {
+    transform: scale(1.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pwp-accent);
+    outline-offset: 2px;
+  }
+
+  .pwpFab-paw {
+    width: 38px;
+    height: 38px;
+    fill: currentColor;
+  }
+
+  .pwpFab-ring {
+    position: absolute;
+    inset: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    transform: rotate(-90deg);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .pwpFab-ring circle {
+    fill: none;
+    stroke-width: 3;
+  }
+
+  .pwpFab-trk {
+    stroke: var(--pwp-line-strong);
+  }
+
+  .pwpFab-val {
+    stroke: var(--pwp-accent);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s var(--pwp-ease);
+  }
+
+  &.is-busy .pwpFab-ring {
+    opacity: 1;
+  }
+
+  &.is-paused .pwpFab-val {
+    stroke: var(--pwp-muted);
+  }
+
+  &.is-indeterminate .pwpFab-ring {
+    animation: pwpFabSpin 1.2s linear infinite;
+  }
+
+  .pwpFab-label {
+    position: absolute;
+    right: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 5px 12px;
+    border: 1px solid var(--pwp-line);
+    border-radius: 999px;
+    background: var(--pwp-bg);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: var(--pwp-fg-strong);
+    font: 500 12.5px/1.4 var(--pwp-font-text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  &.is-busy .pwpFab-label:not(:empty) {
+    opacity: 1;
+  }
+}
+
+@keyframes pwpFabSpin {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+// Settings center: centered glass panel, side nav, search on top, collapsible sections
 #pwpSCBackdrop {
   position: fixed;
   inset: 0;
   z-index: 2147483644;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--pwp-scrim);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
 #pwpSettingsCenter {
@@ -49,29 +229,86 @@
   width: min(980px, 94vw);
   height: min(720px, 88vh);
   overflow: hidden;
-  border: 1px solid #33404f;
-  border-radius: 12px;
-  background: #1d2733;
-  color: #d7e0ea;
+  border: 1px solid var(--pwp-line-strong);
+  border-radius: 20px;
+  background: var(--pwp-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+  color: var(--pwp-fg);
+  font-family: var(--pwp-font-text);
   font-size: 14px;
   line-height: 1.6;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  text-align: left;
+  box-shadow: var(--pwp-shadow);
+
+  &.pwpSC-enter {
+    animation: pwpSCIn 0.38s var(--pwp-ease);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+@keyframes pwpSCIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.965);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pwpSettingsCenter.pwpSC-enter,
+  #pwpPanelBtn.is-indeterminate .pwpFab-ring {
+    animation: none;
+  }
+}
+
+// No blur support: fall back to solid panels so text stays readable
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  #pwpSettingsCenter,
+  #pwpPanelBtn .pwpFab-label {
+    background: var(--pwp-solid);
+  }
 }
 
 #pwpSettingsCenter .pwpSC-top {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid #2c3947;
-  background: #17202b;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--pwp-line);
+  background: var(--pwp-chrome);
 }
 
 #pwpSettingsCenter .pwpSC-brand {
-  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--pwp-font-display);
+  font-weight: 700;
   font-size: 16px;
-  color: #fff;
+  letter-spacing: -0.01em;
+  color: var(--pwp-fg-strong);
   white-space: nowrap;
+
+  // Paw mark
+  &::before {
+    content: '';
+    width: 32px;
+    height: 32px;
+    flex: none;
+    background: var(--pwp-accent);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='11' fill='%23000' fill-opacity='.16'/%3E%3Cg fill='%23000' transform='translate(7 7) scale(.8333)'%3E%3Cellipse cx='12' cy='16.2' rx='5.2' ry='4.4'/%3E%3Cellipse cx='5.2' cy='10.4' rx='2.1' ry='2.6'/%3E%3Cellipse cx='9.3' cy='6.2' rx='2.1' ry='2.7'/%3E%3Cellipse cx='14.7' cy='6.2' rx='2.1' ry='2.7'/%3E%3Cellipse cx='18.8' cy='10.4' rx='2.1' ry='2.6'/%3E%3C/g%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='11' fill='%23000' fill-opacity='.16'/%3E%3Cg fill='%23000' transform='translate(7 7) scale(.8333)'%3E%3Cellipse cx='12' cy='16.2' rx='5.2' ry='4.4'/%3E%3Cellipse cx='5.2' cy='10.4' rx='2.1' ry='2.6'/%3E%3Cellipse cx='9.3' cy='6.2' rx='2.1' ry='2.7'/%3E%3Cellipse cx='14.7' cy='6.2' rx='2.1' ry='2.7'/%3E%3Cellipse cx='18.8' cy='10.4' rx='2.1' ry='2.6'/%3E%3C/g%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
 }
 
 #pwpSettingsCenter .pwpSC-search {
@@ -81,14 +318,18 @@
   gap: 8px;
   max-width: 420px;
   margin: 0 auto;
-  padding: 4px 12px;
-  border: 1px solid #3a4a5d;
-  border-radius: 16px;
-  background: #0f1720;
+  padding: 6px 14px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 999px;
+  background: var(--pwp-input);
+
+  &:focus-within {
+    border-color: var(--pwp-line-strong);
+  }
 }
 
 #pwpSettingsCenter .pwpSC-searchIcon {
-  color: #8fa3b8;
+  color: var(--pwp-muted);
 }
 
 #pwpSettingsCenter .pwpSC-search input {
@@ -97,21 +338,29 @@
   border: none;
   outline: none;
   background: transparent;
-  color: #e6edf3;
+  color: var(--pwp-fg-strong);
   font-size: 13px;
 }
 
 #pwpSettingsCenter .pwpSC-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: none;
-  background: none;
-  font-size: 22px;
+  border-radius: 50%;
+  background: var(--pwp-btn);
+  color: var(--pwp-fg);
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
-  color: #8fa3b8;
-  padding: 0 4px;
+  transition: background 0.2s ease;
 
   &:hover {
-    color: #fff;
+    background: var(--pwp-hover);
+    color: var(--pwp-fg-strong);
   }
 }
 
@@ -122,13 +371,13 @@
 }
 
 #pwpSettingsCenter .pwpSC-nav {
-  flex: 0 0 150px;
+  flex: 0 0 176px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 8px;
-  background: #17202b;
-  border-right: 1px solid #2c3947;
+  padding: 12px 10px;
+  background: var(--pwp-chrome);
+  border-right: 1px solid var(--pwp-line);
   overflow-y: auto;
 }
 
@@ -136,26 +385,31 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: none;
-  border-left: 3px solid transparent;
-  border-radius: 0 8px 8px 0;
+  border-radius: 10px;
   background: none;
-  color: #aebdd0;
+  color: var(--pwp-muted);
   font-size: 14px;
   cursor: pointer;
   text-align: left;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
 
   &:hover {
-    background: #1d2733;
-    color: #fff;
+    background: var(--pwp-hover);
+    color: var(--pwp-fg-strong);
   }
 
   &.active {
-    background: #243344;
-    border-left-color: #0a84ff;
-    color: #fff;
-    font-weight: bold;
+    background: var(--pwp-accent-soft);
+    color: var(--pwp-fg-strong);
+    font-weight: 600;
+
+    .pwpSC-navIcon {
+      color: var(--pwp-accent-text);
+    }
   }
 
   &.pwpSC-empty {
@@ -163,16 +417,151 @@
   }
 }
 
+// Line icons drawn with masks; the glyph in the markup is kept as a fallback
 #pwpSettingsCenter .pwpSC-navIcon {
-  width: 20px;
+  width: 18px;
+  height: 18px;
+  flex: none;
   text-align: center;
+  line-height: 18px;
+}
+
+#pwpSettingsCenter .pwpSC-navBtn[data-page='help'] {
+  position: relative;
+  margin-top: auto;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: -6px;
+    border-top: 1px solid var(--pwp-line);
+  }
+}
+
+// Plain nav row like the others; only the arrow marks it as a link out
+#pwpSettingsCenter .pwpSC-watchLink {
+  margin-top: 2px;
+}
+
+#pwpSettingsCenter .pwpSC-watchLabel {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+#pwpSettingsCenter .pwpSC-watchArrow {
+  margin-left: 3px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+#pwpSettingsCenter .pwpSC-watchBadge {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--pwp-accent);
+  color: var(--pwp-accent-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-ver {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--pwp-faint, var(--pwp-muted));
+}
+
+#pwpSettingsCenter .pwpSC-navBtn[data-page] .pwpSC-navIcon,
+#pwpSettingsCenter .pwpSC-watchLink .pwpSC-navIcon {
+  font-size: 0;
+  background: currentColor;
+  -webkit-mask: var(--pwp-icon) center / contain no-repeat;
+  mask: var(--pwp-icon) center / contain no-repeat;
+}
+
+@pwp-svg: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E";
+
+#pwpSettingsCenter .pwpSC-navBtn[data-page='home'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-watchLink {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='preview'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='crawl'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='download'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='naming'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='common'] {
+  --pwp-icon: url("@{pwp-svg}%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-navBtn[data-page='help'] {
+  --pwp-icon: url("@{pwp-svg}%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7M12 17.2v.1'/%3E%3C/svg%3E");
+}
+
+#pwpSettingsCenter .pwpSC-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 #pwpSettingsCenter .pwpSC-pages {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px 24px;
+  padding: 22px 24px 28px;
+}
+
+// Bottom bar: files left to download and the download buttons
+#pwpSettingsCenter .pwpSC-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--pwp-line);
+
+  &[hidden] {
+    display: none;
+  }
+
+  .pwpSC-footSum {
+    margin: 0 auto 0 0;
+    color: var(--pwp-muted);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pwpSC-btnRow {
+    margin: 0;
+    gap: 8px;
+  }
+
+  // The first button (start or stop) is the main action
+  .pwpSC-btnRow button:first-child:not(:disabled) {
+    background: var(--pwp-accent);
+    border-color: var(--pwp-accent);
+    color: var(--pwp-accent-fg);
+  }
 }
 
 #pwpSettingsCenter .pwpSC-page {
@@ -180,31 +569,72 @@
 }
 
 #pwpSettingsCenter .pwpSC-section {
-  margin-bottom: 14px;
-  border: 1px solid #2c3947;
-  border-radius: 10px;
-  background: #24313f;
-  overflow: hidden;
+  margin-bottom: 22px;
 }
 
 #pwpSettingsCenter .pwpSC-secHead {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 14px;
-  font-weight: bold;
-  color: #fff;
+  padding: 0 4px 7px;
+  font-family: var(--pwp-font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--pwp-muted);
   cursor: pointer;
   user-select: none;
 
-  &:hover {
-    background: #2a3a4d;
+  &:hover .pwpSC-chev {
+    opacity: 1;
   }
 }
 
+// The fold arrow shows on hover, or while the section is folded
 #pwpSettingsCenter .pwpSC-chev {
-  color: #8fa3b8;
-  transition: transform 0.15s;
+  color: var(--pwp-muted);
+  opacity: 0;
+  transition:
+    transform 0.15s,
+    opacity 0.2s;
+}
+
+#pwpSettingsCenter .pwpSC-section.collapsed .pwpSC-chev {
+  opacity: 1;
+}
+
+#pwpSettingsCenter .pwpSC-secHint {
+  margin: 0 auto 0 10px;
+  color: var(--pwp-faint, var(--pwp-muted));
+  font-family: var(--pwp-font-text);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#pwpSettingsCenter .pwpSC-noHead > .pwpSC-secHead {
+  display: none;
+}
+
+// The run section is not a group card: the run card has its own frame, and
+// the progress bars and mounted cache under it show only when needed.
+// .pwpSC-section is there so this outranks the group card rule below
+// (.pwpSC-secBody:has(> .pwpSC-row) has the same weight otherwise)
+#pwpSettingsCenter .pwpSC-section.pwpSC-noHead > .pwpSC-secBody {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+
+  > .pwpSC-row {
+    margin: 12px 0 0;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  > .pwpSC-row:empty,
+  > .pwpSC-row:not(:has(> :not([style*='display: none']))) {
+    display: none;
+  }
 }
 
 #pwpSettingsCenter .pwpSC-section[hidden] {
@@ -225,7 +655,45 @@
 }
 
 #pwpSettingsCenter .pwpSC-secBody {
-  padding: 4px 14px 14px;
+  padding: 0;
+}
+
+// Sections made of setting rows get a rounded group card; rows inside are
+// split by hairlines. Other content (cards, lists, chips) keeps its own look.
+#pwpSettingsCenter .pwpSC-secBody:has(> .pwpSC-row) {
+  padding: 2px 14px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 12px;
+  background: var(--pwp-group);
+
+  > .pwpSC-row {
+    min-height: 24px;
+    margin: 0;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--pwp-line);
+  }
+
+  // No hairline under the last row that shows: rows after it that are
+  // hidden (an empty warning, a card with nothing to show) do not count
+  > .pwpSC-row:last-child,
+  > .pwpSC-row:has(+ :not(.pwpSC-row)),
+  > .pwpSC-row:not(:has(~ .pwpSC-row:not([hidden], .is-none))) {
+    border-bottom: none;
+  }
+
+  > .pwpSC-tip {
+    margin: 10px 0;
+  }
+
+  // Help bullets keep room for their dot (the row padding above outranks
+  // .pwpSC-helpItem); the start card's intro has no dot
+  > .pwpSC-helpItem {
+    padding-left: 16px;
+  }
+
+  > .pwpSC-helpIntro {
+    padding-left: 0;
+  }
 }
 
 // 搜尋中：強制展開所有分區，命中才顯示
@@ -236,10 +704,10 @@
 #pwpSettingsCenter .pwpSC-tip {
   margin: 10px 0;
   padding: 10px 12px;
-  border: 1px solid rgba(10, 132, 255, 0.4);
+  border: 1px solid var(--pwp-accent-line);
   border-radius: 8px;
-  background: rgba(10, 132, 255, 0.12);
-  color: #9fc6ee;
+  background: var(--pwp-accent-soft);
+  color: var(--pwp-accent-text);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -252,8 +720,66 @@
   cursor: pointer;
 }
 
+#pwpSettingsCenter label.pwpSC-row:has(> input[role='switch']) {
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pwp-line);
+
+  > span {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 #pwpSettingsCenter label.pwpSC-row input[type='checkbox'] {
-  accent-color: #0a84ff;
+  accent-color: var(--pwp-accent);
+}
+
+#pwpSettingsCenter label.pwpSC-row input[role='switch'] {
+  -webkit-appearance: none;
+  appearance: none;
+  order: 2;
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 23px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--pwp-btn);
+  box-shadow: inset 0 0 0 1px var(--pwp-line-strong, var(--pwp-line));
+  cursor: pointer;
+  transition: background 0.25s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: var(--pwp-fg-strong);
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      background 0.25s ease;
+  }
+
+  &:checked {
+    background: var(--pwp-accent);
+    box-shadow: none;
+
+    &::after {
+      transform: translateX(17px);
+      background: var(--pwp-accent-fg);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pwp-accent);
+    outline-offset: 2px;
+  }
 }
 
 #pwpSettingsCenter .pwpSC-field {
@@ -262,23 +788,29 @@
 }
 
 #pwpSettingsCenter .pwpSC-field > span:first-child {
-  flex: 0 0 38%;
+  flex: 1;
+  min-width: 0;
 }
 
 #pwpSettingsCenter .pwpSC-field input,
 #pwpSettingsCenter .pwpSC-field select {
-  flex: 1;
+  flex: 0 1 260px;
   min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid #3a4a5d;
-  border-radius: 6px;
-  background: #0f1720;
-  color: #e6edf3;
+  padding: 6px 10px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 9px;
+  background: var(--pwp-input);
+  color: var(--pwp-fg-strong);
   font-size: 13px;
+
+  &:focus {
+    outline: none;
+    border-color: var(--pwp-accent-line);
+  }
 }
 
 #pwpSettingsCenter .pwpSC-field input[type='number'] {
-  max-width: 140px;
+  flex-basis: 110px;
 }
 
 #pwpSettingsCenter .pwpSC-btnRow {
@@ -287,17 +819,28 @@
 }
 
 #pwpSettingsCenter .pwpSC-btnRow button {
-  padding: 6px 14px;
-  border: 1px solid #0a84ff;
-  border-radius: 6px;
-  background: #2b3b4f;
-  color: #7fb8ff;
+  padding: 7px 16px;
+  border: 1px solid var(--pwp-line-strong);
+  border-radius: 999px;
+  background: var(--pwp-btn);
+  color: var(--pwp-fg-strong);
   font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 
   &:hover {
-    background: #0a84ff;
-    color: #fff;
+    background: var(--pwp-hover);
+    border-color: var(--pwp-accent-line);
+    color: var(--pwp-accent-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pwp-accent);
+    outline-offset: 2px;
   }
 
   &:disabled {
@@ -305,8 +848,9 @@
     cursor: not-allowed;
 
     &:hover {
-      background: #2b3b4f;
-      color: #7fb8ff;
+      background: var(--pwp-btn);
+      border-color: var(--pwp-line-strong);
+      color: var(--pwp-fg-strong);
     }
   }
 }
@@ -316,112 +860,733 @@
 }
 
 #pwpSettingsCenter .pwpSC-status {
-  color: #8fa3b8;
+  color: var(--pwp-muted);
   font-size: 12px;
   cursor: default;
 }
 
-// Home page: intro, what this page can do, and the two numbered steps
-#pwpSettingsCenter .pwpSC-homeIntro {
-  margin: 10px 0 12px;
+#pwpSettingsCenter .pwpSC-row[hidden],
+#pwpSettingsCenter .pwpSC-chips[hidden] {
+  display: none;
 }
 
-#pwpSettingsCenter .pwpSC-homeIntroTitle {
-  color: #fff;
-  font-size: 15px;
-  font-weight: bold;
-}
-
-#pwpSettingsCenter .pwpSC-homeIntroText,
-#pwpSettingsCenter .pwpSC-homeHint {
-  margin-top: 4px;
-  color: #8fa3b8;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-#pwpSettingsCenter .pwpSC-homeHint {
+// Folder and favorites shortcuts: each opens that list on the watch page
+#pwpSettingsCenter .pwpSC-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 8px 0;
 }
 
-#pwpSettingsCenter .pwpSC-homeContext {
-  margin: 10px 0 14px;
-  padding: 10px 12px;
-  border: 1px solid rgba(10, 132, 255, 0.4);
-  border-radius: 8px;
-  background: rgba(10, 132, 255, 0.12);
-  color: #cfe3f8;
-  font-size: 13px;
-  line-height: 1.6;
+#pwpSettingsCenter .pwpSC-chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px 10px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 999px;
+  background: var(--pwp-card);
+  color: var(--pwp-fg);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
 
-  &.is-unsupported {
-    border-color: rgba(255, 159, 10, 0.45);
-    background: rgba(255, 159, 10, 0.1);
-    color: #f3d6a6;
+  &:hover {
+    border-color: var(--pwp-accent-line);
+    color: var(--pwp-accent-text);
   }
 }
 
-#pwpSettingsCenter .pwpSC-steps {
+// Folded sections on the download page: one card each, the title with a
+// short summary of what is set, the body opened on click
+#pwpSettingsCenter .pwpSC-fold {
+  margin-bottom: 10px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 12px;
+  background: var(--pwp-card);
+
+  > .pwpSC-secHead {
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+
+    &:hover {
+      background: var(--pwp-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--pwp-accent-line);
+      outline-offset: -2px;
+    }
+  }
+
+  > .pwpSC-secBody {
+    padding: 2px 14px 12px;
+  }
+
+  // The arrow always shows on a fold, so it reads as something to open
+  .pwpSC-chev {
+    opacity: 1;
+  }
+}
+
+// The fold after the last always-open section gets a little air above it
+#pwpSettingsCenter .pwpSC-setup + .pwpSC-fold {
+  margin-top: 6px;
+}
+
+#pwpSettingsCenter .pwpSC-secSum {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--pwp-muted);
+  font-family: var(--pwp-font-text);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// While a crawl runs, changing the file kinds or the naming does nothing for
+// it, so they are dimmed and locked
+#pwpSettingsCenter .pwpSC-page[data-run='crawling'] .pwpSC-setup,
+#pwpSettingsCenter .pwpSC-page[data-run='crawlPaused'] .pwpSC-setup {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+// Sections that always stay open: the title is only a label
+#pwpSettingsCenter .pwpSC-fixed > .pwpSC-secHead {
+  cursor: default;
+}
+
+// "More naming settings": a dialog over the settings center
+#pwpSettingsCenter .pwpSC-dlg {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--pwp-scrim);
+  animation: pwpSCDlgFade 0.15s var(--pwp-ease);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-dlgPanel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  width: min(680px, 100%);
+  max-height: 100%;
+  border: 1px solid var(--pwp-line-strong);
+  border-radius: 16px;
+  background: var(--pwp-solid);
+  box-shadow: var(--pwp-shadow);
+  animation: pwpSCDlgRise 0.18s var(--pwp-ease);
 }
 
-#pwpSettingsCenter .pwpSC-step {
+#pwpSettingsCenter .pwpSC-dlgHead {
   display: flex;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #2c3947;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--pwp-line);
+  color: var(--pwp-fg-strong);
+  font-family: var(--pwp-font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#pwpSettingsCenter .pwpSC-dlgClose {
+  width: 30px;
+  height: 30px;
+  border: 0;
   border-radius: 8px;
-  background: #1d2733;
-  opacity: 0.7;
+  background: transparent;
+  color: var(--pwp-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
 
-  &.is-current {
-    border-color: #0a84ff;
-    opacity: 1;
+  &:hover {
+    background: var(--pwp-hover);
+    color: var(--pwp-fg-strong);
   }
 
-  &.is-done {
-    opacity: 1;
+  &:focus-visible {
+    outline: 2px solid var(--pwp-accent-line);
   }
 }
 
-#pwpSettingsCenter .pwpSC-stepNum {
-  flex: 0 0 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #2b3b4f;
-  color: #8fa3b8;
-  font-weight: bold;
-  line-height: 26px;
-  text-align: center;
+#pwpSettingsCenter .pwpSC-dlgBody {
+  padding: 4px 18px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  > .pwpSC-subHead:first-child {
+    margin-top: 10px;
+  }
+
+  .pwpSC-field.pwpSC-namingRuleRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+
+    > span:first-child {
+      flex: none;
+    }
+
+    input {
+      flex: none;
+      width: 100%;
+      box-sizing: border-box;
+    }
+  }
 }
 
-#pwpSettingsCenter .pwpSC-step.is-current .pwpSC-stepNum {
-  background: #0a84ff;
-  color: #fff;
+@keyframes pwpSCDlgFade {
+  from {
+    opacity: 0;
+  }
 }
 
-#pwpSettingsCenter .pwpSC-step.is-done .pwpSC-stepNum {
-  background: #30d158;
-  color: #0f1720;
+@keyframes pwpSCDlgRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
 }
 
-#pwpSettingsCenter .pwpSC-stepBody {
+@media (prefers-reduced-motion: reduce) {
+  #pwpSettingsCenter .pwpSC-dlg,
+  #pwpSettingsCenter .pwpSC-dlgPanel {
+    animation: none;
+  }
+}
+
+// Two fields side by side (from / to); they stack on narrow panels
+#pwpSettingsCenter .pwpSC-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 18px;
+
+  .pwpSC-field > span:first-child {
+    flex-basis: 46%;
+  }
+
+  .pwpSC-field input[type='number'] {
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  #pwpSettingsCenter .pwpSC-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+// Small headings inside the naming details fold
+#pwpSettingsCenter .pwpSC-subHead {
+  margin: 16px 0 4px;
+  color: var(--pwp-fg-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+#pwpSettingsCenter .pwpSC-nameWarn {
+  color: var(--pwp-warn-text);
+}
+
+// Run card: a progress ring, the state, the crawl buttons
+#pwpSettingsCenter .pwpSC-run {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 16px;
+  background: var(--pwp-card);
+}
+
+#pwpSettingsCenter .pwpSC-runRing {
+  --pwp-p: 0;
+  --pwp-ring: var(--pwp-accent);
+  position: relative;
+  flex: 0 0 104px;
+  height: 104px;
+  display: grid;
+  place-items: center;
+  color: var(--pwp-fg-strong);
+  font-family: var(--pwp-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+
+  // A conic fill masked down to an 8px band
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      var(--pwp-ring) calc(var(--pwp-p) * 1turn),
+      var(--pwp-btn) 0
+    );
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 8px),
+      #000 calc(100% - 7px)
+    );
+    mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 8px),
+      #000 calc(100% - 7px)
+    );
+    transition: background 0.4s ease;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-run[data-state='idle'] .pwpSC-runRing {
+  color: var(--pwp-muted);
+}
+
+// Before a crawl the state chip already says so
+#pwpSettingsCenter .pwpSC-run[data-state='idle'] .pwpSC-crawlProgress {
+  display: none;
+}
+
+#pwpSettingsCenter .pwpSC-run[data-state='crawled'] .pwpSC-runRing,
+#pwpSettingsCenter .pwpSC-run[data-state='done'] .pwpSC-runRing {
+  --pwp-ring: var(--pwp-ok);
+}
+
+#pwpSettingsCenter .pwpSC-runInfo {
   flex: 1;
+  min-width: 0;
+
+  .pwpSC-btnRow {
+    margin: 12px 0 0;
+    gap: 8px;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-runState {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--pwp-accent-soft);
+  color: var(--pwp-accent-text);
+  font-size: 12px;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-run[data-state='crawling'] .pwpSC-runState i,
+#pwpSettingsCenter .pwpSC-run[data-state='downloading'] .pwpSC-runState i {
+  animation: pwpPulse 1.4s infinite;
+}
+
+#pwpSettingsCenter .pwpSC-run[data-state='idle'] .pwpSC-runState {
+  background: var(--pwp-btn);
+  color: var(--pwp-muted);
+}
+
+#pwpSettingsCenter .pwpSC-run[data-state='crawled'] .pwpSC-runState,
+#pwpSettingsCenter .pwpSC-run[data-state='done'] .pwpSC-runState {
+  background: color-mix(in srgb, var(--pwp-ok) 14%, transparent);
+  color: var(--pwp-ok);
+}
+
+@keyframes pwpPulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-runTitle {
+  margin: 8px 0 2px;
+  overflow: hidden;
+  color: var(--pwp-fg-strong);
+  font-family: var(--pwp-font-display);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#pwpSettingsCenter .pwpSC-runText {
+  margin: 0;
+  color: var(--pwp-muted);
+  font-size: 13px;
+  line-height: 1.55;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &.is-unsupported {
+    color: var(--pwp-warn-text);
+  }
+}
+
+// File kinds: toggle chips with how many were found
+#pwpSettingsCenter .pwpSC-types {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  cursor: default;
+}
+
+#pwpSettingsCenter .pwpSC-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 10px;
+  background: var(--pwp-card);
+  color: var(--pwp-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    color: var(--pwp-fg-strong);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--pwp-accent);
+    background: var(--pwp-accent-soft);
+    color: var(--pwp-fg-strong);
+
+    .pwpSC-typeIcon {
+      color: var(--pwp-accent);
+    }
+  }
+}
+
+#pwpSettingsCenter .pwpSC-typeN {
+  color: var(--pwp-faint, var(--pwp-muted));
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-typeIcon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--pwp-icon) center / contain no-repeat;
+  mask: var(--pwp-icon) center / contain no-repeat;
+}
+
+#pwpSettingsCenter .pwpSC-type[data-kind='image'] {
+  --pwp-icon: url("@{pwp-svg}%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='2'/%3E%3Cpath d='m21 16-5-5-9 9'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-type[data-kind='video'] {
+  --pwp-icon: url("@{pwp-svg}%3Crect x='3' y='6' width='13' height='12' rx='2'/%3E%3Cpath d='m16 10 5-3v10l-5-3'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-type[data-kind='other'] {
+  --pwp-icon: url("@{pwp-svg}%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E");
+}
+#pwpSettingsCenter .pwpSC-type[data-kind='cover'] {
+  --pwp-icon: url("@{pwp-svg}%3Crect x='4' y='3' width='16' height='18' rx='2'/%3E%3Cpath d='M4 15l4-4 4 4 3-3 5 5'/%3E%3C/svg%3E");
+}
+
+// Covers dropped while crawling: the cover chip has nothing to act on
+#pwpSettingsCenter .pwpSC-type[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+
+  &:hover {
+    color: var(--pwp-muted);
+  }
+}
+
+// Manual pick: a toggle next to the crawl buttons
+#pwpSettingsCenter .pwpSC-runInfo .pwpSC-btnRow button.pwpSC-pickToggle {
+  font-weight: 500;
+
+  &[aria-pressed='true'] {
+    border-color: var(--pwp-accent);
+    background: var(--pwp-accent-soft);
+    color: var(--pwp-fg-strong);
+  }
+}
+
+#pwpSettingsCenter .pwpSC-runInfo .pwpSC-pickActions {
+  align-items: center;
+  margin-top: 8px;
+
+  > span {
+    color: var(--pwp-muted);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+#pwpSettingsCenter .pwpSC-pickActions[hidden] {
+  display: none;
+}
+
+// The mounted cache card shows only when a cache is mounted
+#pwpSettingsCenter .pwpSC-mountInfo.is-none {
+  display: none;
+}
+
+#pwpSettingsCenter .pwpSC-mountInfo .pwpSC-linkBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pwp-accent-text);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover {
+    background: none;
+  }
+}
+
+// While a crawl runs, a note says why the parts below are locked
+#pwpSettingsCenter .pwpSC-lockNote {
+  display: none;
+  margin: 12px 0 0;
+  color: var(--pwp-muted);
+  font-size: 12.5px;
+}
+
+#pwpSettingsCenter .pwpSC-page[data-run='crawling'] .pwpSC-lockNote,
+#pwpSettingsCenter .pwpSC-page[data-run='crawlPaused'] .pwpSC-lockNote {
+  display: block;
+}
+
+// Small headings over groups of rows inside a section
+#pwpSettingsCenter .pwpSC-groupHead {
+  margin: 14px 0 2px;
+  color: var(--pwp-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+
+  &:first-child {
+    margin-top: 4px;
+  }
+}
+
+// Search shows only the matching rows, so the group headings go
+#pwpSettingsCenter.pwpSC-searching .pwpSC-groupHead {
+  display: none;
+}
+
+// Service filter: toggle chips
+#pwpSettingsCenter .pwpSC-services {
+  align-items: flex-start;
+  cursor: default;
+}
+
+#pwpSettingsCenter .pwpSC-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
 }
 
-#pwpSettingsCenter .pwpSC-stepTitle {
-  color: #fff;
-  font-weight: bold;
+#pwpSettingsCenter .pwpSC-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 999px;
+  background: var(--pwp-card);
+  color: var(--pwp-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    color: var(--pwp-fg-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pwp-accent);
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--pwp-accent);
+    background: var(--pwp-accent-soft);
+    color: var(--pwp-fg-strong);
+  }
 }
 
-#pwpSettingsCenter .pwpSC-stepDesc {
-  margin-top: 2px;
-  color: #8fa3b8;
+// Naming rule as tags
+// Written with the section body so its padding wins over the group card's
+// row padding (10px 0)
+#pwpSettingsCenter .pwpSC-secBody > .pwpSC-row.pwpSC-tokens {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--pwp-line);
+  border-radius: 10px;
+  background: var(--pwp-card);
+  cursor: default;
+}
+
+#pwpSettingsCenter .pwpSC-tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--pwp-accent-soft);
+  color: var(--pwp-accent-text);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-size: 12px;
-  line-height: 1.5;
+
+  button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.6;
+    cursor: pointer;
+
+    &:hover {
+      opacity: 1;
+    }
+  }
+}
+
+#pwpSettingsCenter .pwpSC-tokText {
+  color: var(--pwp-faint, var(--pwp-muted));
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  white-space: pre;
+}
+
+#pwpSettingsCenter .pwpSC-addTags {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 8px 0 0;
+  cursor: default;
+
+  .pwpSC-addTagGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+
+  .pwpSC-addTagCell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    button {
+      flex: 0 0 auto;
+      min-width: 120px;
+      padding: 4px 10px;
+      border: 1px dashed var(--pwp-line-strong, var(--pwp-line));
+      border-radius: 999px;
+      background: none;
+      color: var(--pwp-muted);
+      font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      font-size: 12px;
+      cursor: pointer;
+
+      &:hover {
+        border-color: var(--pwp-accent);
+        color: var(--pwp-accent-text);
+      }
+    }
+  }
+
+  .pwpSC-addTagDesc {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--pwp-muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .pwpSC-linkBtn {
+    align-self: flex-start;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--pwp-muted);
+    font-family: var(--pwp-font-text);
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--pwp-accent-text);
+    }
+  }
+}
+
+#pwpSettingsCenter .pwpSC-namePreview {
+  gap: 10px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+
+  b {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pwp-fg);
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  #pwpSettingsCenter .pwpSC-run {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  #pwpSettingsCenter .pwpSC-addTags .pwpSC-addTagGrid {
+    grid-template-columns: 1fr;
+  }
 }
 
 // 抓取進度區塊：行距比一般設定列緊湊
@@ -435,9 +1600,9 @@
   overflow: auto;
   margin-top: 8px;
   padding: 6px 8px;
-  border: 1px solid #2c3947;
+  border: 1px solid var(--pwp-line);
   border-radius: 8px;
-  background: #17202b;
+  background: var(--pwp-chrome);
   font-family: Consolas, monospace;
   font-size: 12px;
   line-height: 1.6;
@@ -448,13 +1613,13 @@
   display: flex;
   gap: 8px;
   align-items: baseline;
-  color: #c7d3df;
+  color: var(--pwp-fg);
   word-break: break-all;
 }
 
 #pwpSettingsCenter .pwpSC-logTime {
   flex: 0 0 auto;
-  color: #6f8398;
+  color: var(--pwp-faint);
 }
 
 #pwpSettingsCenter .pwpSC-logMsg {
@@ -466,24 +1631,24 @@
   flex: 0 0 auto;
   padding: 0 6px;
   border-radius: 8px;
-  background: #2c3947;
-  color: #9fc6ee;
+  background: var(--pwp-line);
+  color: var(--pwp-accent-text);
 }
 
 #pwpSettingsCenter .pwpSC-log-success .pwpSC-logMsg {
-  color: #4caf50;
+  color: var(--pwp-ok);
 }
 
 #pwpSettingsCenter .pwpSC-log-warning .pwpSC-logMsg {
-  color: #ffb74d;
+  color: var(--pwp-warn);
 }
 
 #pwpSettingsCenter .pwpSC-log-error .pwpSC-logMsg {
-  color: #f44336;
+  color: var(--pwp-err);
 }
 
 #pwpSettingsCenter .pwpSC-logEmpty {
-  color: #6f8398;
+  color: var(--pwp-faint);
   text-align: center;
   padding: 8px 0;
 }
@@ -505,22 +1670,36 @@
 #pwpSettingsCenter .pwpSC-tagRow button {
   min-width: 110px;
   padding: 2px 10px;
-  border: 1px solid #0a84ff;
+  border: 1px solid var(--pwp-accent);
   border-radius: 6px;
-  background: #2b3b4f;
-  color: #7fb8ff;
+  background: var(--pwp-btn);
+  color: var(--pwp-accent-text);
   font-family: Consolas, monospace;
   font-size: 13px;
   cursor: pointer;
 
-  &:hover {
-    background: #0a84ff;
-    color: #fff;
+  &:hover:not(:disabled) {
+    background: var(--pwp-accent);
+    color: var(--pwp-accent-fg);
+  }
+
+  // {ext} always ends the rule, so it is listed but cannot be added
+  &:disabled {
+    border-color: var(--pwp-line-strong);
+    color: var(--pwp-muted);
+    cursor: default;
   }
 }
 
+// The short help at the bottom of the naming dialog
+#pwpSettingsCenter .pwpSC-namingNote {
+  margin: 4px 0;
+  color: var(--pwp-muted);
+  font-size: 12px;
+}
+
 #pwpSettingsCenter .pwpSC-tagRow span {
-  color: #8fa3b8;
+  color: var(--pwp-muted);
   font-size: 12px;
 }
 
@@ -530,7 +1709,7 @@
   position: relative;
   margin: 6px 0;
   padding-left: 14px;
-  color: #c3d0dd;
+  color: var(--pwp-fg);
   font-size: 13px;
   line-height: 1.7;
   cursor: default;
@@ -539,8 +1718,47 @@
     content: '•';
     position: absolute;
     left: 2px;
-    color: #0a84ff;
+    color: var(--pwp-accent);
   }
+}
+
+// 幫助頁起始卡導言：同字級、較深色，不顯示項目符號
+#pwpSettingsCenter .pwpSC-secBody > .pwpSC-helpIntro {
+  padding: 10px 0 4px;
+  color: var(--pwp-fg-strong);
+  font-weight: 500;
+
+  &::before {
+    content: none;
+  }
+}
+
+// 幫助頁步驟清單：精簡數字編號
+#pwpSettingsCenter .pwpSC-helpSteps {
+  list-style: none;
+  margin: 8px 0 4px;
+  padding: 0;
+  counter-reset: pwp-help-step;
+
+  > .pwpSC-helpItem {
+    margin: 4px 0;
+    padding-left: 20px;
+    counter-increment: pwp-help-step;
+
+    &::before {
+      content: counter(pwp-help-step) '.';
+      left: 0;
+      color: var(--pwp-accent);
+      font-weight: 600;
+    }
+  }
+}
+
+// 幫助頁分區底部動作按鈕列
+#pwpSettingsCenter .pwpSC-secBody > .pwpSC-helpAction {
+  justify-content: flex-start;
+  padding: 6px 0 10px;
+  border-bottom: none;
 }
 
 // 命名規則範例：code＋說明＋複製按鈕
@@ -549,12 +1767,12 @@
   gap: 4px 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #1c2733;
+  background: var(--pwp-input);
   cursor: default;
 
   code {
     flex: 1 1 100%;
-    color: #7fb8ff;
+    color: var(--pwp-accent-text);
     font-family: Consolas, monospace;
     font-size: 12px;
     word-break: break-all;
@@ -564,29 +1782,29 @@
   .pwpSC-exDesc {
     flex: 1 1 0;
     min-width: 0;
-    color: #8fa3b8;
+    color: var(--pwp-muted);
     font-size: 12px;
   }
 
   button {
     padding: 2px 10px;
-    border: 1px solid #0a84ff;
+    border: 1px solid var(--pwp-accent);
     border-radius: 6px;
-    background: #2b3b4f;
-    color: #7fb8ff;
+    background: var(--pwp-btn);
+    color: var(--pwp-accent-text);
     font-size: 12px;
     cursor: pointer;
 
     &:hover {
-      background: #0a84ff;
-      color: #fff;
+      background: var(--pwp-accent);
+      color: var(--pwp-accent-fg);
     }
   }
 }
 
 #pwpSettingsCenter .pwpSC-subhead {
   font-weight: bold;
-  color: #fff;
+  color: var(--pwp-fg-strong);
   margin: 12px 0 4px;
 }
 
@@ -596,7 +1814,7 @@
   align-items: stretch;
   gap: 4px;
   padding: 8px 10px;
-  border: 1px solid #2b3b4f;
+  border: 1px solid var(--pwp-btn);
   border-radius: 8px;
   margin-bottom: 8px;
   cursor: default;
@@ -605,12 +1823,12 @@
 // 已掛載的快取卡與掛載詳情卡：強調邊框，一眼看出目前下載目標
 #pwpSettingsCenter .pwpSC-cacheCard.mounted,
 #pwpSettingsCenter .pwpSC-mountInfo {
-  border-color: #0a84ff;
+  border-color: var(--pwp-accent);
 }
 
 #pwpSettingsCenter .pwpSC-cacheTitle {
   font-weight: bold;
-  color: #fff;
+  color: var(--pwp-fg-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -623,13 +1841,13 @@
   display: none;
   max-width: 320px;
   padding: 8px 12px;
-  border: 1px solid #0a84ff;
+  border: 1px solid var(--pwp-accent);
   border-radius: 8px;
-  background: rgba(15, 23, 32, 0.97);
-  color: #cfe3f7;
+  background: var(--pwp-tipbg);
+  color: var(--pwp-fg);
   font-size: 12px;
   line-height: 1.6;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--pwp-shadow);
   pointer-events: none;
 }
 
@@ -637,7 +1855,7 @@
   display: none;
   padding: 40px 24px;
   text-align: center;
-  color: #8fa3b8;
+  color: var(--pwp-muted);
   margin: auto;
 }
 
@@ -666,17 +1884,17 @@
 
 #pwpSettingsCenter .pwp-hotkeys-head {
   font-weight: bold;
-  color: #fff;
-  border-bottom: 1px solid #3a4a5d;
+  color: var(--pwp-fg-strong);
+  border-bottom: 1px solid var(--pwp-line-strong);
 }
 
 #pwpSettingsCenter .pwp-hotkeys-row .value {
   font-family: monospace;
-  color: #e6edf3;
+  color: var(--pwp-fg-strong);
 }
 
 #pwpSettingsCenter .pwp-hotkeys-row .value.recording {
-  color: #0a84ff;
+  color: var(--pwp-accent);
 }
 
 #pwpSettingsCenter .pwp-hotkeys-row .escCancel {
@@ -695,16 +1913,16 @@
 #pwpSettingsCenter .pwp-hotkeys-row button,
 #pwpSettingsCenter .pwp-hotkeys-btns button {
   padding: 2px 10px;
-  border: 1px solid #3a4a5d;
+  border: 1px solid var(--pwp-line-strong);
   border-radius: 4px;
-  background: #0f1720;
-  color: #aebdd0;
+  background: var(--pwp-input);
+  color: var(--pwp-muted);
   font-size: 12px;
   cursor: pointer;
 
   &:hover {
-    border-color: #0a84ff;
-    color: #fff;
+    border-color: var(--pwp-accent);
+    color: var(--pwp-fg-strong);
   }
 }
 
@@ -720,7 +1938,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #8fa3b8;
+  color: var(--pwp-muted);
 }
 
 #pwpSettingsCenter .progressBarWrap .right1 {
@@ -741,7 +1959,7 @@
 
 #pwpSettingsCenter .progressBar {
   height: 8px;
-  background: #0f1720;
+  background: var(--pwp-input);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -749,14 +1967,14 @@
 #pwpSettingsCenter .progressBar .progress {
   height: 100%;
   width: 0;
-  background: #0a84ff;
+  background: var(--pwp-accent);
 }
 
 #pwpSettingsCenter .progressTip2 {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
-  color: #8fa3b8;
+  color: var(--pwp-muted);
   gap: 6px;
 }
 
@@ -768,19 +1986,19 @@
 }
 
 #pwpSettingsCenter .downloadError {
-  color: #f44336;
+  color: var(--pwp-err);
 }
 
 // 深色捲軸
 #pwpSettingsCenter .pwpSC-pages::-webkit-scrollbar,
 #pwpSettingsCenter .pwpSC-nav::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 
 #pwpSettingsCenter .pwpSC-pages::-webkit-scrollbar-thumb,
 #pwpSettingsCenter .pwpSC-nav::-webkit-scrollbar-thumb {
-  background: #0a84ff;
-  border-radius: 4px;
+  background: var(--pwp-line-strong);
+  border-radius: 3px;
 }
 
 #pwpSettingsCenter .pwpSC-pages::-webkit-scrollbar-track,
@@ -1207,6 +2425,10 @@ a.pwpFavSavedCard {
   cursor: pointer;
   line-height: 1.4;
   vertical-align: middle;
+  // Press-hold/drag opens the radial menu: no touch scrolling or text selection
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 
   &:hover {
     background: color-mix(in srgb, currentColor 10%, transparent);

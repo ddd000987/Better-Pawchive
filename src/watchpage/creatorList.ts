@@ -1,5 +1,5 @@
 /* license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt */
-/* Grid cards and list rows for watched creators, with selection and drag-and-drop. */
+/* Grid cards for watched creators, with selection and drag-and-drop. */
 
 import { lang } from '../Language'
 import { watchStore } from '../watch/watchStore'
@@ -16,7 +16,6 @@ import {
 import { displayName, latestPublished } from './listModel'
 import { renderStars } from './stars'
 import { renderTagChips } from './tagInput'
-import type { ViewMode } from './toolbar'
 
 export interface CreatorListCallbacks {
   onOpenCreator: (key: string) => void
@@ -30,7 +29,6 @@ export interface CreatorListRenderParams {
   hasQuery: boolean
   emptyMessage?: string
   snaps: Map<string, CreatorSnapshot>
-  view: ViewMode
   selectMode: boolean
   selected: Set<string>
   callbacks: CreatorListCallbacks
@@ -46,7 +44,6 @@ export function renderCreatorList(
     hasQuery,
     emptyMessage,
     snaps,
-    view,
     selectMode,
     selected,
     callbacks,
@@ -72,17 +69,14 @@ export function renderCreatorList(
     return
   }
 
-  const container = el(
-    'div',
-    view === 'grid' ? 'w-creator-grid' : 'w-creator-list'
-  )
+  const container = el('div', 'w-creator-grid')
 
   for (const creator of creators) {
     const snap = snaps.get(creator.key)
     const host = watchStore.hostFor(creator.site)
     const isSelected = selected.has(creator.key)
 
-    const card = el('article', view === 'grid' ? 'w-card' : 'w-row')
+    const card = el('article', 'w-card')
     if (selectMode) card.classList.add('is-select-mode')
     if (isSelected) card.classList.add('is-selected')
     card.tabIndex = 0
@@ -206,15 +200,10 @@ export function renderCreatorList(
     }
 
     const note = creator.note?.trim()
-    if (note && view === 'grid') {
+    if (note) {
       const noteEl = el('div', 'w-card-note', note)
       noteEl.title = note
       body.appendChild(noteEl)
-    } else if (note) {
-      const firstLine = note.split(/\r?\n/, 1)[0].trim()
-      if (firstLine) {
-        body.appendChild(el('div', 'w-row-note', firstLine))
-      }
     }
 
     card.appendChild(body)

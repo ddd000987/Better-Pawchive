@@ -23,6 +23,13 @@ const KEMONO_SERVICES: readonly KemonoService[] = [
   'afdian',
 ]
 
+/** Services offered by the crawl service filter */
+const CRAWL_SERVICES: readonly KemonoService[] = [
+  'patreon',
+  'fanbox',
+  'subscribestar',
+]
+
 const SERVICE_PATTERN = KEMONO_SERVICES.join('|')
 
 /** 創作者頁路徑（尾斜線可選；補 discord|afdian） */
@@ -36,6 +43,11 @@ const postRegPath = new RegExp(
 /** 是否為已知服務名（postKey／路由校驗用） */
 function isKemonoService(value: string): value is KemonoService {
   return KEMONO_SERVICES.some((service) => service === value)
+}
+
+/** Whether a string is one of the crawl-filter services */
+function isCrawlService(value: string): value is KemonoService {
+  return CRAWL_SERVICES.some((service) => service === value)
 }
 
 export type PageKind = 'creator' | 'post' | 'other'
@@ -94,10 +106,12 @@ function makePostKey(
 
 export {
   KEMONO_SERVICES,
+  CRAWL_SERVICES,
   creatorRegPath,
   postRegPath,
   MOUNT,
   detectPage,
   makePostKey,
   isKemonoService,
+  isCrawlService,
 }

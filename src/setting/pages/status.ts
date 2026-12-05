@@ -27,10 +27,12 @@ export class StatusRows {
 
   public refresh(): void {
     if (this.crawlStatus) {
+      const fmt = (n: number) => n.toLocaleString(lang.htmlLang())
       this.crawlStatus.textContent = lang.transl(
-        '_statusCrawl',
-        String(store.resultMeta.length),
-        String(store.result.length)
+        '_hm_runCounts',
+        fmt(store.resultMeta.length),
+        fmt(store.result.length),
+        fmt(store.remainingDownload)
       )
     }
     const downloadText = lang.transl(

@@ -1,6 +1,6 @@
 /* license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt */
 /* Watch page settings dialog (the ⚙ in the sidebar): hover previews,
- * tracking, display and data (export / import). The site menu's settings
+ * tracking and data (export / import). The site menu's settings
  * center keeps the site's own settings; the watchlist's live here. */
 
 import { lang } from '../Language'
@@ -10,11 +10,9 @@ import { totalUnread } from '../watch/watchData'
 import { watchStore } from '../watch/watchStore'
 import { el } from './dom'
 import { trapFocus } from './favEditor'
-import type { ViewMode } from './toolbar'
+import { navIcon, type NavIcon } from './sidebar'
 
 export interface SettingsDialogOptions {
-  view: ViewMode
-  onViewChange: (mode: ViewMode) => void
   onExport: () => void
   onImport: () => void
   onClose: () => void
@@ -38,11 +36,28 @@ type NumberKey = Extract<
   'watchPreviewWait' | 'watchScanIntervalHours'
 >
 
-function group(body: HTMLElement, titleKey: LangTextKey): HTMLElement {
+interface RowHandle {
+  row: HTMLElement
+  input: HTMLInputElement
+}
+
+function setRowDisabled(target: RowHandle, disabled: boolean): void {
+  target.row.classList.toggle('is-disabled', disabled)
+  target.input.disabled = disabled
+}
+
+function group(
+  body: HTMLElement,
+  titleKey: LangTextKey,
+  icon: NavIcon
+): HTMLElement {
   const sec = el('section', 'w-set-group')
-  sec.appendChild(el('h3', 'w-set-group-title', lang.transl(titleKey)))
+  const heading = el('h3', 'w-set-group-title')
+  heading.append(navIcon(icon), document.createTextNode(lang.transl(titleKey)))
+  const card = el('div', 'w-set-card')
+  sec.append(heading, card)
   body.appendChild(sec)
-  return sec
+  return card
 }
 
 /** Label text with the setting's explanation under it */
@@ -58,27 +73,30 @@ function checkRow(
   key: BoolKey,
   labelKey: LangTextKey,
   onChange?: () => void
-): HTMLInputElement {
-  const row = el('label', 'w-set-row')
-  const box = el('input', 'w-set-check')
+): RowHandle {
+  const row = el('label', 'w-set-row w-set-row-switch')
+  const box = el('input', 'w-set-switch')
   box.type = 'checkbox'
+  box.setAttribute('role', 'switch')
   box.checked = settings.get(key)
   box.addEventListener('change', () => {
     settings.set(key, box.checked)
     onChange?.()
   })
-  row.append(box, labelBlock(labelKey, `_d_${key}` as LangTextKey))
+  row.append(labelBlock(labelKey, `_d_${key}` as LangTextKey), box)
   host.appendChild(row)
-  return box
+  return { row, input: box }
 }
 
 function numberRow(
   host: HTMLElement,
   key: NumberKey,
   labelKey: LangTextKey,
+  unitKey: LangTextKey,
   attrs: { min: string; max: string; step: string }
-): HTMLInputElement {
+): RowHandle {
   const row = el('label', 'w-set-row w-set-row-field')
+  const field = el('span', 'w-set-field')
   const input = el('input', 'w-input w-set-number')
   input.type = 'number'
   input.min = attrs.min
@@ -90,9 +108,10 @@ function numberRow(
     // Show the cleaned value (out of range is clamped, NaN falls back)
     input.value = String(settings.get(key))
   })
-  row.append(labelBlock(labelKey, `_d_${key}` as LangTextKey), input)
+  field.append(input, el('span', 'w-set-unit', lang.transl(unitKey)))
+  row.append(labelBlock(labelKey, `_d_${key}` as LangTextKey), field)
   host.appendChild(row)
-  return input
+  return { row, input }
 }
 
 export function openSettingsDialog(
@@ -107,7 +126,12 @@ export function openSettingsDialog(
   modal.setAttribute('aria-label', lang.transl('_wset_title'))
 
   const header = el('div', 'w-modal-header')
-  header.appendChild(el('h2', 'w-modal-title', lang.transl('_wset_title')))
+  const title = el('h2', 'w-modal-title w-set-title')
+  title.append(
+    navIcon('gear'),
+    document.createTextNode(lang.transl('_wset_title'))
+  )
+  header.appendChild(title)
   const closeBtn = el('button', 'w-icon-btn', '×')
   closeBtn.type = 'button'
   closeBtn.setAttribute('aria-label', lang.transl('_fv_close'))
@@ -118,77 +142,113 @@ export function openSettingsDialog(
   const body = el('div', 'w-modal-body w-set-body')
 
   // Hover previews
-  const preview = group(body, '_wset_secPreview')
-  checkRow(preview, 'watchPreviewPosts', '_wset_previewPosts')
-  checkRow(preview, 'watchPreviewImages', '_wset_previewImages')
-  checkRow(preview, 'watchPreviewOriginal', '_wset_previewOriginal')
-  numberRow(preview, 'watchPreviewWait', '_wset_previewWait', {
-    min: '0',
-    max: '2000',
-    step: '50',
-  })
+  const preview = group(body, '_wset_secPreview', 'image')
+  const syncPreviewDeps = (): void => {
+    const off = !postsRow.input.checked && !imagesRow.input.checked
+    setRowDisabled(originalRow, off)
+    setRowDisabled(waitRow, off)
+  }
+  const postsRow = checkRow(
+    preview,
+    'watchPreviewPosts',
+    '_wset_previewPosts',
+    syncPreviewDeps
+  )
+  const imagesRow = checkRow(
+    preview,
+    'watchPreviewImages',
+    '_wset_previewImages',
+    syncPreviewDeps
+  )
+  const originalRow = checkRow(
+    preview,
+    'watchPreviewOriginal',
+    '_wset_previewOriginal'
+  )
+  const waitRow = numberRow(
+    preview,
+    'watchPreviewWait',
+    '_wset_previewWait',
+    '_wset_unitMs',
+    {
+      min: '0',
+      max: '2000',
+      step: '50',
+    }
+  )
+  syncPreviewDeps()
 
   // Tracking
-  const tracking = group(body, '_wt_secTracking')
+  const tracking = group(body, '_wt_secTracking', 'eye')
   const data = watchStore.data
   const tracked = Object.values(data.creators).filter(
     (c) => c.tracking?.enabled
   ).length
-  tracking.appendChild(
+  const unread = totalUnread(data)
+  const chips = el('div', 'w-set-chips')
+  chips.appendChild(
+    el('span', 'w-set-chip', lang.transl('_wt_trackingCount', String(tracked)))
+  )
+  chips.appendChild(
     el(
-      'p',
-      'w-set-summary',
-      lang.transl(
-        '_wt_trackingSummary',
-        String(tracked),
-        String(totalUnread(data))
-      )
+      'span',
+      unread > 0 ? 'w-set-chip is-accent' : 'w-set-chip',
+      lang.transl('_wt_unreadCount', String(unread))
     )
   )
-  checkRow(tracking, 'watchScanEnabled', '_wt_scanEnabled')
-  numberRow(tracking, 'watchScanIntervalHours', '_wt_scanIntervalHours', {
-    min: '1',
-    max: '168',
-    step: '1',
-  })
-  checkRow(tracking, 'watchNotice', '_wt_noticeEnabled')
-
-  // Display
-  const display = group(body, '_wset_secDisplay')
-  const viewRow = el('label', 'w-set-row w-set-row-field')
-  const viewSelect = el('select', 'w-select')
-  for (const [mode, key] of [
-    ['grid', '_w_viewGrid'],
-    ['list', '_w_viewList'],
-  ] as const) {
-    const opt = el('option', undefined, lang.transl(key))
-    opt.value = mode
-    opt.selected = opts.view === mode
-    viewSelect.appendChild(opt)
+  tracking.appendChild(chips)
+  const syncTrackingDeps = (): void => {
+    const off = !scanRow.input.checked
+    setRowDisabled(intervalRow, off)
+    setRowDisabled(noticeRow, off)
   }
-  viewSelect.addEventListener('change', () => {
-    opts.onViewChange(viewSelect.value === 'list' ? 'list' : 'grid')
-  })
-  viewRow.append(labelBlock('_wset_view', '_wset_viewDesc'), viewSelect)
-  display.appendChild(viewRow)
+  const scanRow = checkRow(
+    tracking,
+    'watchScanEnabled',
+    '_wt_scanEnabled',
+    syncTrackingDeps
+  )
+  const intervalRow = numberRow(
+    tracking,
+    'watchScanIntervalHours',
+    '_wt_scanIntervalHours',
+    '_wset_unitHours',
+    {
+      min: '1',
+      max: '168',
+      step: '1',
+    }
+  )
+  const noticeRow = checkRow(tracking, 'watchNotice', '_wt_noticeEnabled')
+  syncTrackingDeps()
 
   // Data
-  const dataGroup = group(body, '_wset_secData')
-  dataGroup.appendChild(
+  const dataCard = group(body, '_wset_secData', 'folder')
+  const dataWrap = el('div', 'w-set-data')
+  dataWrap.appendChild(
     el('p', 'w-set-desc w-set-desc-block', lang.transl('_wset_dataDesc'))
   )
   const dataBtns = el('div', 'w-set-actions')
-  const exportBtn = el('button', 'w-btn', lang.transl('_w_export'))
+  const exportBtn = el('button', 'w-btn')
   exportBtn.type = 'button'
+  exportBtn.append(
+    navIcon('download'),
+    document.createTextNode(lang.transl('_w_export'))
+  )
   exportBtn.addEventListener('click', () => opts.onExport())
-  const importBtn = el('button', 'w-btn', lang.transl('_w_import'))
+  const importBtn = el('button', 'w-btn')
   importBtn.type = 'button'
+  importBtn.append(
+    navIcon('upload'),
+    document.createTextNode(lang.transl('_w_import'))
+  )
   importBtn.addEventListener('click', () => {
     close(true)
     opts.onImport()
   })
   dataBtns.append(exportBtn, importBtn)
-  dataGroup.appendChild(dataBtns)
+  dataWrap.appendChild(dataBtns)
+  dataCard.appendChild(dataWrap)
 
   modal.appendChild(body)
   backdrop.appendChild(modal)

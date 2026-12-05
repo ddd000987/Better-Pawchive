@@ -1,33 +1,36 @@
 /* license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt */
-/* Settings center: manual pick controls on the crawl page (mode switch, how
- * many posts are picked, save to cache, clear). The mode is per tab and not a
- * saved setting, so it has its own row instead of checkRow. */
+/* Settings center: manual pick controls on the download page. The mode
+ * switch is a toggle button next to the crawl buttons; how many posts are
+ * picked, save to cache and clear show in their own row only while the mode
+ * is on or something is picked. The mode is per tab and not a saved setting,
+ * so it is not a checkRow. */
 
 import { manualPick } from '../../crawl/ManualPick'
 import { EVT } from '../../EVT'
 import { lang } from '../../Language'
 import type { LangTextKey } from '../../localeTypes'
 
-export function buildManualPick(host: HTMLDivElement): void {
-  // Mode switch
-  const row = document.createElement('label')
-  row.className = 'pwpSC-row'
-  row.dataset.key = '_f_manualPick'
-  row.dataset.desc = '_d_manualPick'
-  const box = document.createElement('input')
-  box.type = 'checkbox'
-  box.checked = manualPick.active
-  box.addEventListener('change', () => manualPick.setActive(box.checked))
-  const text = document.createElement('span')
-  text.dataset.xztext = '_f_manualPick'
-  text.textContent = lang.transl('_f_manualPick')
-  row.append(box, text)
-  host.appendChild(row)
+/** Append the mode toggle to toggleRow and the picked row to actionsHost */
+export function buildManualPick(
+  toggleRow: HTMLElement,
+  actionsHost: HTMLElement
+): void {
+  // Mode switch (hover shows what manual pick does)
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.className = 'pwpSC-pickToggle'
+  toggle.dataset.xztext = '_hm_pickToggle'
+  toggle.dataset.desc = '_d_manualPick'
+  toggle.textContent = lang.transl('_hm_pickToggle')
+  toggle.addEventListener('click', () =>
+    manualPick.setActive(!manualPick.active)
+  )
+  toggleRow.appendChild(toggle)
 
-  // Picked count + buttons (shown while the mode is on or something is picked)
+  // Picked count + buttons
   const actions = document.createElement('div')
-  actions.className = 'pwpSC-row pwpSC-btnRow'
-  actions.dataset.key = '_pickSave'
+  actions.className = 'pwpSC-row pwpSC-btnRow pwpSC-pickActions'
+  actions.dataset.key = '_f_manualPick'
   const count = document.createElement('span')
   const mk = (labelKey: LangTextKey, onClick: () => void) => {
     const btn = document.createElement('button')
@@ -40,16 +43,17 @@ export function buildManualPick(host: HTMLDivElement): void {
   const save = mk('_pickSave', () => void manualPick.save())
   const clear = mk('_pickClear', () => manualPick.clear())
   actions.append(count, save, clear)
-  host.appendChild(actions)
+  actionsHost.appendChild(actions)
 
   const refresh = () => {
-    box.checked = manualPick.active
+    toggle.setAttribute('aria-pressed', String(manualPick.active))
     const n = manualPick.count
-    actions.style.display = manualPick.active || n > 0 ? '' : 'none'
+    actions.hidden = !(manualPick.active || n > 0)
     count.textContent = lang.transl('_pickCount', String(n))
     save.disabled = !manualPick.canSave
     clear.disabled = n === 0
   }
   EVT.on(EVT.list.manualPickChange, refresh)
+  EVT.on(EVT.list.langChange, refresh)
   refresh()
 }

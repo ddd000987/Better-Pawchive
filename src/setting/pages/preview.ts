@@ -3,6 +3,7 @@
 
 import { lang } from '../../Language'
 import { LangTextKey } from '../../localeTypes'
+import { hasOriginalFiles } from '../../preview/previewAssets'
 import {
   PREVIEW_INFO_FIELDS,
   PREVIEW_INFO_PLACES,
@@ -80,6 +81,11 @@ const PLACE_LABELS: Record<PreviewInfoPlace, LangTextKey> = {
 }
 
 export function buildPreview(host: HTMLDivElement): void {
+  // Kemono has no original files left: say what works there
+  if (!hasOriginalFiles()) {
+    const intro = section(host, '_hm_kemonoIntroTitle')
+    tipCard(intro, '_hm_kemonoIntroText')
+  }
   const body = section(host, '_previewSettings')
   tipCard(body, '_sc_previewTip')
   for (const key of PREVIEW_BOOL_KEYS) {

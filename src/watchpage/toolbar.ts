@@ -1,5 +1,5 @@
 /* license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt */
-/* List-view toolbar: search, filter, sort, view mode, selection, refresh, and bulk actions. */
+/* List-view toolbar: search, filter, sort, selection, refresh, and bulk actions. */
 
 import { lang } from '../Language'
 import type { Rating } from '../watch/collectTypes'
@@ -9,7 +9,6 @@ import type { WatchData, WatchFolder } from '../watch/watchTypes'
 import { el, folderLabel } from './dom'
 import type { FavSortMode } from './favModel'
 import {
-  hasActiveLabelFilter,
   toggleFilterRating,
   type LabelFilter,
   type SortMode,
@@ -17,7 +16,6 @@ import {
 import { createStarInput } from './stars'
 import { createTagInput } from './tagInput'
 
-export type ViewMode = 'grid' | 'list'
 export type ToolbarPopover = null | 'filter' | 'bulkTags' | 'bulkRating'
 
 export interface RefreshState {
@@ -31,7 +29,6 @@ export interface ToolbarCallbacks {
   onFilterChange: (next: LabelFilter) => void
   onOpenPopoverChange: (next: ToolbarPopover) => void
   onSortChange: (mode: SortMode) => void
-  onViewChange: (mode: ViewMode) => void
   onToggleSelect: () => void
   onRefreshStart: () => void
   onRefreshCancel: () => void
@@ -43,14 +40,23 @@ export interface ToolbarCallbacks {
   onClearSelection: () => void
 }
 
+/** The large heading above a list: section, title, counts and a few faces */
+export interface HeroInfo {
+  subtitle: string
+  /** Avatar URLs of up to a few creators in this list */
+  avatars: string[]
+  /** How many more creators there are beyond those avatars */
+  moreCount: number
+}
+
 export interface ToolbarRenderParams {
   data: WatchData
   title: string
+  hero: HeroInfo
   query: string
   labelFilter: LabelFilter
   openPopover: ToolbarPopover
   sort: SortMode
-  view: ViewMode
   selectMode: boolean
   selectedCount: number
   selectedTags: string[]
@@ -64,6 +70,7 @@ export interface FavToolbarCallbacks {
   onFilterChange: (next: LabelFilter) => void
   onOpenPopoverChange: (next: ToolbarPopover) => void
   onSortChange: (mode: FavSortMode) => void
+  onDensityChange: (cols: number) => void
   onToggleSelect: () => void
   onBulkMove: (folderId: string) => Promise<void>
   onBulkAddTags: (tags: string[]) => Promise<void>
@@ -77,6 +84,7 @@ export interface FavToolbarRenderParams {
   kind: 'posts' | 'images'
   folders: WatchFolder[]
   title: string
+  hero: HeroInfo
   query: string
   labelFilter: LabelFilter
   openPopover: ToolbarPopover
@@ -84,7 +92,94 @@ export interface FavToolbarRenderParams {
   selectMode: boolean
   selectedCount: number
   selectedTags: string[]
+  /** Columns per row of the wall */
+  density: number
   callbacks: FavToolbarCallbacks
+}
+
+function createHero(title: string, hero: HeroInfo): HTMLElement {
+  const wrap = el('header', 'w-hero')
+  const text = el('div', 'w-hero-text')
+  text.appendChild(el('h1', 'w-view-title', title))
+  if (hero.subtitle) text.appendChild(el('p', 'w-hero-sub', hero.subtitle))
+  wrap.appendChild(text)
+
+  if (hero.avatars.length > 0) {
+    const stack = el('div', 'w-avatar-stack')
+    stack.setAttribute('aria-hidden', 'true')
+    for (const src of hero.avatars) {
+      const img = el('img', 'w-avatar-stack-img')
+      img.alt = ''
+      img.loading = 'lazy'
+      img.decoding = 'async'
+      img.src = src
+      img.addEventListener('error', () => img.remove())
+      stack.appendChild(img)
+    }
+    if (hero.moreCount > 0) {
+      stack.appendChild(el('span', 'w-avatar-stack-more', `+${hero.moreCount}`))
+    }
+    wrap.appendChild(stack)
+  }
+  return wrap
+}
+
+/** Search field with its icon and the "/" shortcut hint */
+function createSearch(
+  query: string,
+  placeholder: string,
+  onChange: (query: string) => void
+): { wrap: HTMLElement; input: HTMLInputElement } {
+  const wrap = el('label', 'w-search')
+  const input = el('input', 'w-search-input')
+  input.type = 'search'
+  input.dataset.role = 'search'
+  input.value = query
+  input.placeholder = placeholder
+  input.setAttribute('aria-label', placeholder)
+  input.addEventListener('input', () => onChange(input.value))
+  const kbd = el('kbd', 'w-kbd', '/')
+  kbd.setAttribute('aria-hidden', 'true')
+  wrap.appendChild(input)
+  wrap.appendChild(kbd)
+  return { wrap, input }
+}
+
+export const MIN_DENSITY = 2
+export const MAX_DENSITY = 8
+
+export function clampDensity(cols: number): number {
+  if (!Number.isFinite(cols)) return 4
+  return Math.min(MAX_DENSITY, Math.max(MIN_DENSITY, Math.round(cols)))
+}
+
+/** Slider for the number of columns; updates live while dragging */
+function createDensityControl(
+  value: number,
+  onChange: (cols: number) => void
+): HTMLElement {
+  const label = lang.transl('_fv_density')
+  const wrap = el('label', 'w-density')
+  wrap.title = label
+  const icon = el('span', 'w-density-icon')
+  icon.setAttribute('aria-hidden', 'true')
+  const input = el('input', 'w-density-range')
+  input.type = 'range'
+  input.min = String(MIN_DENSITY)
+  input.max = String(MAX_DENSITY)
+  input.step = '1'
+  input.value = String(clampDensity(value))
+  input.setAttribute('aria-label', label)
+  const out = el('span', 'w-density-value', input.value)
+  out.setAttribute('aria-hidden', 'true')
+  input.addEventListener('input', () => {
+    out.textContent = input.value
+    onChange(Number(input.value))
+  })
+  wrap.appendChild(icon)
+  wrap.appendChild(input)
+  wrap.appendChild(out)
+  return wrap
 }
 
 /** One toggle per rating, 1 to 5 stars. None on: show every rating; some
@@ -101,7 +196,7 @@ function createRatingFilter(
     const on = picked.has(rating)
     const btn = el('button', on ? 'w-seg-btn is-active' : 'w-seg-btn')
     btn.type = 'button'
-    btn.textContent = `★${rating}`
+    btn.textContent = `${on ? '★' : '☆'}${rating}`
     const label = lang.transl('_lb_filterRating', String(rating))
     btn.title = label
     btn.setAttribute('aria-label', label)
@@ -114,6 +209,17 @@ function createRatingFilter(
       })
     })
     group.appendChild(btn)
+  }
+  if (picked.size > 0) {
+    const clear = el('button', 'w-seg-btn w-rating-clear', '✕')
+    clear.type = 'button'
+    const label = lang.transl('_lb_clearRatingFilter')
+    clear.title = label
+    clear.setAttribute('aria-label', label)
+    clear.addEventListener('click', () => {
+      onFilterChange({ tags: [...labelFilter.tags] })
+    })
+    group.appendChild(clear)
   }
   return group
 }
@@ -226,7 +332,10 @@ function createActiveFiltersBar(
   )
   clearFiltersBtn.type = 'button'
   clearFiltersBtn.addEventListener('click', () => {
-    onFilterChange({ tags: [] })
+    onFilterChange({
+      tags: [],
+      ...(labelFilter.ratings ? { ratings: labelFilter.ratings } : {}),
+    })
   })
   bar.appendChild(clearFiltersBtn)
 
@@ -455,11 +564,11 @@ export function renderToolbar(
   const {
     data,
     title,
+    hero,
     query,
     labelFilter,
     openPopover,
     sort,
-    view,
     selectMode,
     selectedCount,
     selectedTags,
@@ -476,28 +585,23 @@ export function renderToolbar(
 
   root.replaceChildren()
   root.className = 'w-toolbar-wrap'
+  root.appendChild(createHero(title, hero))
 
+  const bar = el('div', 'w-bar')
   const topRow = el('div', 'w-toolbar')
-
-  const heading = el('h1', 'w-view-title', title)
-  topRow.appendChild(heading)
-
   const controls = el('div', 'w-toolbar-controls')
 
-  // Search input
-  const search = el('input', 'w-search-input')
-  search.type = 'search'
-  search.dataset.role = 'search'
-  search.value = query
-  search.placeholder = lang.transl('_w_searchPlaceholder')
-  search.setAttribute('aria-label', lang.transl('_w_searchPlaceholder'))
-  search.addEventListener('input', () => {
-    callbacks.onSearchChange(search.value)
-  })
-  controls.appendChild(search)
+  const { wrap: searchWrap, input: search } = createSearch(
+    query,
+    lang.transl('_w_searchPlaceholder'),
+    callbacks.onSearchChange
+  )
+  topRow.appendChild(searchWrap)
 
-  // Filter popover trigger + panel
-  controls.appendChild(
+  // Filter popover trigger + rating chips sit next to the search; the row
+  // below only lists the picked tags
+  const filterRow = el('div', 'w-filter-row')
+  topRow.appendChild(
     createFilterControl(
       labelFilter,
       openPopover,
@@ -505,9 +609,7 @@ export function renderToolbar(
       callbacks.onFilterChange
     )
   )
-  controls.appendChild(
-    createRatingFilter(labelFilter, callbacks.onFilterChange)
-  )
+  topRow.appendChild(createRatingFilter(labelFilter, callbacks.onFilterChange))
 
   // Sort select
   const sortSelect = el('select', 'w-select')
@@ -529,34 +631,6 @@ export function renderToolbar(
     callbacks.onSortChange(sortSelect.value as SortMode)
   })
   controls.appendChild(sortSelect)
-
-  // View toggle (grid / list)
-  const viewGroup = el('div', 'w-segmented')
-  const gridBtn = el(
-    'button',
-    view === 'grid' ? 'w-seg-btn is-active' : 'w-seg-btn'
-  )
-  gridBtn.type = 'button'
-  gridBtn.textContent = '⊞'
-  gridBtn.setAttribute('aria-label', lang.transl('_w_viewGrid'))
-  gridBtn.setAttribute('aria-pressed', String(view === 'grid'))
-  gridBtn.title = lang.transl('_w_viewGrid')
-  gridBtn.addEventListener('click', () => callbacks.onViewChange('grid'))
-
-  const listBtn = el(
-    'button',
-    view === 'list' ? 'w-seg-btn is-active' : 'w-seg-btn'
-  )
-  listBtn.type = 'button'
-  listBtn.textContent = '☰'
-  listBtn.setAttribute('aria-label', lang.transl('_w_viewList'))
-  listBtn.setAttribute('aria-pressed', String(view === 'list'))
-  listBtn.title = lang.transl('_w_viewList')
-  listBtn.addEventListener('click', () => callbacks.onViewChange('list'))
-
-  viewGroup.appendChild(gridBtn)
-  viewGroup.appendChild(listBtn)
-  controls.appendChild(viewGroup)
 
   // Select mode toggle
   const selectBtn = el(
@@ -604,16 +678,19 @@ export function renderToolbar(
   }
 
   topRow.appendChild(controls)
-  root.appendChild(topRow)
+  bar.appendChild(topRow)
+  bar.appendChild(filterRow)
+  root.appendChild(bar)
 
-  if (hasActiveLabelFilter(labelFilter)) {
-    root.appendChild(
+  // Ratings clear with their own ✕, so the bar is only for tags
+  if (labelFilter.tags.length > 0) {
+    filterRow.appendChild(
       createActiveFiltersBar(labelFilter, callbacks.onFilterChange)
     )
   }
 
   if (selectedCount > 0) {
-    root.appendChild(
+    bar.appendChild(
       createBulkActionBar({
         folders: data.folders,
         openPopover,
@@ -650,6 +727,7 @@ export function renderFavToolbar(
     kind,
     folders,
     title,
+    hero,
     query,
     labelFilter,
     openPopover,
@@ -657,6 +735,7 @@ export function renderFavToolbar(
     selectMode,
     selectedCount,
     selectedTags,
+    density,
     callbacks,
   } = params
 
@@ -668,10 +747,10 @@ export function renderFavToolbar(
 
   root.replaceChildren()
   root.className = 'w-toolbar-wrap'
+  root.appendChild(createHero(title, hero))
 
+  const bar = el('div', 'w-bar')
   const topRow = el('div', 'w-toolbar')
-  topRow.appendChild(el('h1', 'w-view-title', title))
-
   const controls = el('div', 'w-toolbar-controls')
 
   const placeholderText =
@@ -679,18 +758,15 @@ export function renderFavToolbar(
       ? lang.transl('_fv_searchPostsPlaceholder')
       : lang.transl('_fv_searchImagesPlaceholder')
 
-  const search = el('input', 'w-search-input')
-  search.type = 'search'
-  search.dataset.role = 'search'
-  search.value = query
-  search.placeholder = placeholderText
-  search.setAttribute('aria-label', placeholderText)
-  search.addEventListener('input', () => {
-    callbacks.onSearchChange(search.value)
-  })
-  controls.appendChild(search)
+  const { wrap: searchWrap, input: search } = createSearch(
+    query,
+    placeholderText,
+    callbacks.onSearchChange
+  )
+  topRow.appendChild(searchWrap)
 
-  controls.appendChild(
+  const filterRow = el('div', 'w-filter-row')
+  topRow.appendChild(
     createFilterControl(
       labelFilter,
       openPopover,
@@ -698,9 +774,7 @@ export function renderFavToolbar(
       callbacks.onFilterChange
     )
   )
-  controls.appendChild(
-    createRatingFilter(labelFilter, callbacks.onFilterChange)
-  )
+  topRow.appendChild(createRatingFilter(labelFilter, callbacks.onFilterChange))
 
   const sortSelect = el('select', 'w-select')
   sortSelect.setAttribute('aria-label', lang.transl('_w_sortLabel'))
@@ -729,6 +803,7 @@ export function renderFavToolbar(
     callbacks.onSortChange(sortSelect.value as FavSortMode)
   })
   controls.appendChild(sortSelect)
+  controls.appendChild(createDensityControl(density, callbacks.onDensityChange))
 
   const selectBtn = el(
     'button',
@@ -741,16 +816,19 @@ export function renderFavToolbar(
   controls.appendChild(selectBtn)
 
   topRow.appendChild(controls)
-  root.appendChild(topRow)
+  bar.appendChild(topRow)
+  bar.appendChild(filterRow)
+  root.appendChild(bar)
 
-  if (hasActiveLabelFilter(labelFilter)) {
-    root.appendChild(
+  // Ratings clear with their own ✕, so the bar is only for tags
+  if (labelFilter.tags.length > 0) {
+    filterRow.appendChild(
       createActiveFiltersBar(labelFilter, callbacks.onFilterChange)
     )
   }
 
   if (selectedCount > 0) {
-    root.appendChild(
+    bar.appendChild(
       createBulkActionBar({
         folders,
         openPopover,

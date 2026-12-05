@@ -1,14 +1,12 @@
 /*
  * license: GPL-3.0-or-later; http://www.gnu.org/licenses/gpl-3.0.txt
- * derived from: PixStash src/content/radialMenu.ts (MIT, ddd000987)
+ * derived from: PixStash src/lib/radial/radialMenu.ts (MIT, ddd000987)
  * changes: one post or image per menu (no wheel switching between
- *          targets); the
- *          inner ring holds favorite / download / more / remove, and the
- *          favorite slice opens the outer ring of favorite folders; texts
- *          come from lang.transl; the folder check mark uses the saved
- *          folder instead of a multi-folder membership set; a third ring
- *          picks a rating with the folder; releasing in the center or
- *          outside the open rings closes the menu.
+ *          targets); the inner ring holds favorite / download / more /
+ *          remove, and the favorite slice opens the outer ring of favorite
+ *          folders; texts come from lang.transl; the folder check mark
+ *          uses the saved folder instead of a multi-folder membership set;
+ *          a third ring picks a rating with the folder.
  */
 
 import { lang } from '../Language'
@@ -16,7 +14,6 @@ import {
   buildInnerSlices,
   buildOuterCells,
   CELL_DEG,
-  clampCenter,
   DEAD_ZONE,
   hitTest,
   INNER_OUTER,
@@ -26,6 +23,7 @@ import {
   OUTER_INNER,
   OUTER_OUTER,
   outerCellAngles,
+  placeMenu,
   RATING_DEG,
   RATING_INNER,
   RATING_OUTER,
@@ -39,6 +37,7 @@ import {
   type RadialFolder,
   type RadialHighlight,
 } from './radialGeometry'
+import { RADIAL_THEME_CSS } from './radialTheme'
 
 export type RadialChoice =
   /** `rating` is set when the pointer went on to the rating ring */
@@ -57,6 +56,8 @@ export interface RadialMenuOptions {
   canDownload: boolean
   /** Caption while the target is not a favorite yet (default: the post) */
   unsavedCaption?: string
+  /** Label for the remove slice (default: _rm_remove) */
+  removeLabel?: string
   /** Current rating of the target (marked on the rating ring) */
   savedRating?: number | null
   onChoose: (choice: RadialChoice) => void
@@ -73,6 +74,23 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 const SVG_PAD = 12
 const SVG_HALF = MENU_RADIUS + SVG_PAD
 const SVG_SIZE = SVG_HALF * 2
+// Each slice is drawn this far inside its hit area and then stroked with its
+// own color at twice this width, which rounds the corners and leaves a gap.
+const SLICE_ROUND = 3
+const SLICE_INSET = SLICE_ROUND + 1.5
+// How far the highlighted slice moves outward.
+const SLICE_POP = 3
+
+const ICON_PATHS = {
+  bookmark: 'M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  trash:
+    'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M17 7 7 17M7 7l10 10',
+} as const
+type IconName = keyof typeof ICON_PATHS
 
 const RADIAL_STYLES = `
 :host {
@@ -82,8 +100,9 @@ const RADIAL_STYLES = `
   z-index: 2147483647;
   pointer-events: none;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color-scheme: light dark;
 }
+
+${RADIAL_THEME_CSS}
 
 * {
   box-sizing: border-box;
@@ -105,128 +124,152 @@ const RADIAL_STYLES = `
   height: ${SVG_SIZE}px;
   pointer-events: none;
   user-select: none;
-  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.22));
+  overflow: visible;
+  filter: var(--wheel-shadow);
+  transform-origin: 50% 50%;
+  animation: wheel-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.seg {
+  --f: var(--surface);
+  --ink: var(--text);
+}
+
+.seg.expanded,
+.seg.rated {
+  --f: var(--brand-tint);
+  --ink: var(--brand-ink);
+}
+
+.seg.member,
+.seg.action {
+  --ink: var(--brand-ink);
+}
+
+.seg.remove {
+  --ink: var(--text-2);
+}
+
+.seg.disabled {
+  --f: var(--surface-muted);
+  --ink: var(--text-disabled);
+}
+
+.seg.enter {
+  animation: seg-in 160ms ease-out both;
+}
+
+.seg.rating-fill {
+  --f: var(--brand);
+  --ink: var(--on-brand);
+}
+
+.seg.active {
+  --f: var(--brand);
+  --ink: var(--on-brand);
+  transform: translate(var(--dx), var(--dy));
+  animation: seg-pop 140ms ease-out;
+}
+
+.seg.active.soft {
+  --f: var(--brand-tint-strong);
+  --ink: var(--brand-ink);
+}
+
+.seg.remove.active {
+  --f: var(--danger);
+  --ink: var(--on-brand);
 }
 
 .slice {
-  fill: rgba(255, 255, 255, 0.96);
-  stroke: rgba(0, 0, 0, 0.14);
-  stroke-width: 1;
+  fill: var(--f);
+  stroke: var(--f);
+  stroke-width: ${SLICE_ROUND * 2};
+  stroke-linejoin: round;
 }
 
-.slice.expanded {
-  fill: #eff6ff;
-}
-
-.slice.active {
-  fill: #2563eb;
-  stroke: #1d4ed8;
-}
-
-.slice.remove.active {
-  fill: #dc2626;
-  stroke: #b91c1c;
-}
-
-.slice.disabled {
-  fill: rgba(243, 244, 246, 0.88);
-}
-
-.center-circle {
-  fill: rgba(255, 255, 255, 0.94);
-  stroke: rgba(0, 0, 0, 0.14);
-  stroke-width: 1;
+.seg.active .slice {
+  animation: slice-fill 140ms ease-out;
 }
 
 .label {
-  fill: #111827;
-  font-size: 11px;
+  fill: var(--ink);
+  font-size: 11.5px;
   font-weight: 500;
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
 }
 
-.label.active {
-  fill: #ffffff;
+.seg.active .label,
+.seg.rating-fill .label,
+.seg.member .label,
+.seg.action .label,
+.seg.expanded .label {
   font-weight: 600;
 }
 
-.label.disabled {
-  fill: #9ca3af;
+.icon {
+  color: var(--ink);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  overflow: visible;
 }
 
-.label.remove {
-  fill: #dc2626;
+.icon.dots {
+  stroke-width: 3.2;
 }
 
-.label.remove.active {
-  fill: #ffffff;
-}
-
-.label.remove.disabled {
-  fill: #9ca3af;
-}
-
-.label.action {
-  fill: #2563eb;
-  font-weight: 600;
-}
-
-.label.action.active {
-  fill: #ffffff;
-}
-
-.label.rating {
-  fill: #d97706;
-  font-size: 10px;
-  letter-spacing: -1px;
-}
-
-.label.rating.active {
-  fill: #ffffff;
-}
-
-.slice.rating-current {
-  fill: #fef3c7;
-}
-
-.dot {
-  fill: #2563eb;
+.dot,
+.check {
+  fill: var(--brand);
   pointer-events: none;
 }
 
-.dot.active {
-  fill: #ffffff;
+.seg.active:not(.soft) .dot,
+.seg.active .check {
+  fill: var(--on-brand);
 }
 
 .check {
-  fill: #2563eb;
   font-size: 11px;
   font-weight: 700;
   text-anchor: middle;
   dominant-baseline: central;
-  pointer-events: none;
 }
 
-.check.active {
-  fill: #ffffff;
+.center-circle {
+  fill: var(--surface);
+}
+
+.center-icon {
+  color: var(--text-disabled);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
 }
 
 .caption {
   position: fixed;
   max-width: 280px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.96);
-  color: #111827;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--panel-shadow);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   pointer-events: none;
   user-select: none;
   text-align: center;
+  animation: fade-in 160ms ease-out;
 }
 
 .caption-target {
@@ -237,8 +280,8 @@ const RADIAL_STYLES = `
 }
 
 .caption-entry {
-  color: #2563eb;
-  font-weight: 500;
+  color: var(--brand-ink);
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -246,41 +289,42 @@ const RADIAL_STYLES = `
 
 .new-folder-box {
   position: fixed;
-  width: 220px;
-  padding: 10px;
-  border-radius: 10px;
-  background: #ffffff;
-  color: #111827;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  width: 240px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--panel-shadow);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   pointer-events: auto;
   font-size: 13px;
+  animation: fade-in 160ms ease-out;
 }
 
 .new-folder-title {
   font-weight: 600;
   font-size: 12px;
-  color: #374151;
+  color: var(--text-2);
 }
 
 .new-folder-input {
   width: 100%;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #d1d5db;
-  background: #f9fafb;
-  color: #111827;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   outline: none;
 }
 
 .new-folder-input:focus {
-  border-color: #2563eb;
-  background: #ffffff;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-tint);
 }
 
 .new-folder-actions {
@@ -291,150 +335,75 @@ const RADIAL_STYLES = `
 
 .btn {
   cursor: pointer;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid #d1d5db;
-  background: #ffffff;
-  color: #111827;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
 }
 
 .btn:hover {
-  background: #f3f4f6;
+  filter: brightness(0.96);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .btn-primary {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--brand-press);
+  filter: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  .wheel {
-    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
+@keyframes wheel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
   }
+}
 
-  .slice {
-    fill: rgba(31, 41, 55, 0.96);
-    stroke: rgba(255, 255, 255, 0.14);
+@keyframes seg-in {
+  from {
+    opacity: 0;
   }
+}
 
-  .slice.expanded {
-    fill: #1e3a5f;
+@keyframes seg-pop {
+  from {
+    transform: none;
   }
+}
 
-  .slice.active {
-    fill: #2563eb;
-    stroke: #3b82f6;
+@keyframes slice-fill {
+  from {
+    fill: var(--surface);
+    stroke: var(--surface);
   }
+}
 
-  .slice.remove.active {
-    fill: #dc2626;
-    stroke: #ef4444;
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
+}
 
-  .slice.disabled {
-    fill: rgba(17, 24, 39, 0.88);
-  }
-
-  .center-circle {
-    fill: rgba(31, 41, 55, 0.95);
-    stroke: rgba(255, 255, 255, 0.14);
-  }
-
-  .label {
-    fill: #f3f4f6;
-  }
-
-  .label.disabled {
-    fill: #6b7280;
-  }
-
-  .label.remove {
-    fill: #f87171;
-  }
-
-  .label.remove.disabled {
-    fill: #6b7280;
-  }
-
-  .label.action {
-    fill: #93c5fd;
-  }
-
-  .label.rating {
-    fill: #fbbf24;
-  }
-
-  .slice.rating-current {
-    fill: #453a1f;
-  }
-
-  .dot {
-    fill: #60a5fa;
-  }
-
-  .check {
-    fill: #60a5fa;
-  }
-
-  .caption {
-    background: rgba(31, 41, 55, 0.96);
-    color: #f3f4f6;
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  }
-
-  .caption-entry {
-    color: #93c5fd;
-  }
-
+@media (prefers-reduced-motion: reduce) {
+  .wheel,
+  .seg,
+  .seg .slice,
+  .caption,
   .new-folder-box {
-    background: #1f2937;
-    color: #f3f4f6;
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-  }
-
-  .new-folder-title {
-    color: #d1d5db;
-  }
-
-  .new-folder-input {
-    background: #111827;
-    color: #f3f4f6;
-    border-color: #374151;
-  }
-
-  .new-folder-input:focus {
-    border-color: #60a5fa;
-    background: #111827;
-  }
-
-  .btn {
-    background: #374151;
-    border-color: #4b5563;
-    color: #f3f4f6;
-  }
-
-  .btn:hover {
-    background: #4b5563;
-  }
-
-  .btn-primary {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: #ffffff;
-  }
-
-  .btn-primary:hover {
-    background: #3b82f6;
+    animation: none !important;
   }
 }
 `
@@ -456,19 +425,62 @@ function sectorPath(
   rIn: number,
   rOut: number,
   startDeg: number,
-  endDeg: number
+  endDeg: number,
+  inset = 0
 ): string {
-  const p1 = polar(cx, cy, rOut, startDeg)
-  const p2 = polar(cx, cy, rOut, endDeg)
-  const p3 = polar(cx, cy, rIn, endDeg)
-  const p4 = polar(cx, cy, rIn, startDeg)
-  const largeArc = endDeg - startDeg > 180 ? 1 : 0
+  // Shrink by a fixed pixel distance on every side, so neighbouring slices
+  // keep an even gap at both radii.
+  const r1 = rIn + inset
+  const r2 = rOut - inset
+  const mid = (startDeg + endDeg) / 2
+  const outerPad = ((inset / r2) * 180) / Math.PI
+  const innerPad = ((inset / r1) * 180) / Math.PI
+  const s2 = Math.min(startDeg + outerPad, mid)
+  const e2 = Math.max(endDeg - outerPad, mid)
+  const s1 = Math.min(startDeg + innerPad, mid)
+  const e1 = Math.max(endDeg - innerPad, mid)
+  const p1 = polar(cx, cy, r2, s2)
+  const p2 = polar(cx, cy, r2, e2)
+  const p3 = polar(cx, cy, r1, e1)
+  const p4 = polar(cx, cy, r1, s1)
+  const outerLarge = e2 - s2 > 180 ? 1 : 0
+  const innerLarge = e1 - s1 > 180 ? 1 : 0
   return (
     `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} ` +
-    `A ${rOut} ${rOut} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} ` +
+    `A ${r2} ${r2} 0 ${outerLarge} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} ` +
     `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)} ` +
-    `A ${rIn} ${rIn} 0 ${largeArc} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)} Z`
+    `A ${r1} ${r1} 0 ${innerLarge} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)} Z`
   )
+}
+
+function svgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | number> = {}
+): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag)
+  for (const [key, value] of Object.entries(attrs)) {
+    el.setAttribute(key, typeof value === 'number' ? value.toFixed(2) : value)
+  }
+  return el
+}
+
+function iconEl(
+  name: IconName,
+  x: number,
+  y: number,
+  size: number,
+  className = 'icon'
+): SVGSVGElement {
+  const el = svgEl('svg', {
+    viewBox: '0 0 24 24',
+    x: x - size / 2,
+    y: y - size / 2,
+    width: size,
+    height: size,
+    class: name === 'dots' ? `${className} dots` : className,
+  })
+  el.appendChild(svgEl('path', { d: ICON_PATHS[name] }))
+  return el
 }
 
 function truncateLabel(text: string, maxChars: number): string {
@@ -477,7 +489,7 @@ function truncateLabel(text: string, maxChars: number): string {
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`
 }
 
-function sliceLabel(slice: InnerSlice): string {
+function sliceLabel(slice: InnerSlice, removeLabel?: string): string {
   switch (slice.kind) {
     case 'favorite':
       return lang.transl('_rm_favorite')
@@ -486,7 +498,20 @@ function sliceLabel(slice: InnerSlice): string {
     case 'more':
       return lang.transl('_rm_more')
     case 'remove':
-      return lang.transl('_rm_remove')
+      return removeLabel ?? lang.transl('_rm_remove')
+  }
+}
+
+function sliceIcon(slice: InnerSlice): IconName {
+  switch (slice.kind) {
+    case 'favorite':
+      return 'bookmark'
+    case 'download':
+      return 'download'
+    case 'more':
+      return 'dots'
+    case 'remove':
+      return 'trash'
   }
 }
 
@@ -505,16 +530,20 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
   if (activeClose) activeClose()
 
   const openPoint = { x: opts.center.x, y: opts.center.y }
-  const center = clampCenter(openPoint, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  })
+  const outerCells = buildOuterCells(opts.folders)
+  const { center, startAngle } = placeMenu(
+    openPoint,
+    {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    },
+    outerCells
+  )
   // Options that cannot be used are left out; the rest share the ring
   const hidden = new Set<InnerKind>()
   if (!opts.canDownload) hidden.add('download')
   if (opts.savedFolderId === null) hidden.add('remove')
-  const innerSlices = buildInnerSlices(hidden)
-  const outerCells = buildOuterCells(opts.folders)
+  const innerSlices = buildInnerSlices(hidden, startAngle)
   const disabled = new Set<InnerKind>()
 
   let closed = false
@@ -524,6 +553,8 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
   let expanded = false
   /** Folder cell whose rating ring is open */
   let ratingCell: number | null = null
+  /** Folder cell locked while the pointer stays past OUTER_OUTER */
+  let lockedCell: number | null = null
   let highlight: RadialHighlight = { kind: 'none' }
 
   const host = document.createElement('div')
@@ -559,6 +590,9 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
     return f ? f.name : null
   }
 
+  // Outermost ring drawn by the last render, so the caption hugs the menu.
+  let drawnRadius = INNER_OUTER
+
   const positionCaption = () => {
     const vw = window.innerWidth
     const vh = window.innerHeight
@@ -569,13 +603,16 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
       VIEWPORT_MARGIN,
       Math.min(center.x - width / 2, vw - width - VIEWPORT_MARGIN)
     )
-    const belowTop = center.y + MENU_RADIUS + 10
-    const aboveTop = center.y - MENU_RADIUS - height - 10
+    const belowTop = center.y + drawnRadius + 6
+    const aboveTop = center.y - drawnRadius - height - 6
+    const fitsBelow = belowTop + height <= vh - VIEWPORT_MARGIN
+    const fitsAbove = aboveTop >= VIEWPORT_MARGIN
+    const preferAbove = startAngle === 180
     let top: number
-    if (belowTop + height <= vh - VIEWPORT_MARGIN) {
-      top = belowTop
-    } else if (aboveTop >= VIEWPORT_MARGIN) {
-      top = aboveTop
+    if (preferAbove ? fitsAbove : fitsBelow) {
+      top = preferAbove ? aboveTop : belowTop
+    } else if (preferAbove ? fitsBelow : fitsAbove) {
+      top = preferAbove ? belowTop : aboveTop
     } else {
       top = Math.max(
         VIEWPORT_MARGIN,
@@ -589,7 +626,7 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
   const highlightedEntryName = (): string => {
     if (highlight.kind === 'inner') {
       const slice = innerSlices[highlight.sliceIndex]
-      return slice ? sliceLabel(slice) : ''
+      return slice ? sliceLabel(slice, opts.removeLabel) : ''
     }
     if (highlight.kind === 'outer') {
       const cell = outerCells[highlight.cellIndex]
@@ -624,10 +661,48 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
     positionCaption()
   }
 
+  // What the previous render showed, so newly revealed rings fade in once
+  // instead of on every highlight change.
+  let renderedExpanded = false
+  let renderedRatingCell: number | null = null
+
   const render = () => {
     svg.textContent = ''
+    drawnRadius = INNER_OUTER
     const cx = SVG_HALF
     const cy = SVG_HALF
+
+    // One group per slice: state classes set colors through CSS variables,
+    // and --dx/--dy push the highlighted slice outward.
+    const segment = (classes: string[], angle: number): SVGGElement => {
+      const pop = polar(0, 0, SLICE_POP, angle)
+      const g = svgEl('g', { class: ['seg', ...classes].join(' ') })
+      g.style.setProperty('--dx', `${pop.x.toFixed(2)}px`)
+      g.style.setProperty('--dy', `${pop.y.toFixed(2)}px`)
+      svg.appendChild(g)
+      return g
+    }
+
+    const labelEl = (x: number, y: number, text: string): SVGTextElement => {
+      const el = svgEl('text', { x, y, class: 'label' })
+      el.textContent = text
+      return el
+    }
+
+    const fillSegment = (
+      g: SVGGElement,
+      pos: Point,
+      text: string,
+      icon?: IconName,
+      iconSize = 15
+    ) => {
+      if (icon) {
+        g.appendChild(iconEl(icon, pos.x, pos.y - 8, iconSize))
+        g.appendChild(labelEl(pos.x, pos.y + 8, text))
+      } else {
+        g.appendChild(labelEl(pos.x, pos.y, text))
+      }
+    }
 
     for (const slice of innerSlices) {
       const isDisabled = disabled.has(slice.kind)
@@ -635,73 +710,90 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
         highlight.kind === 'inner' && highlight.sliceIndex === slice.index
       const isExpanded = slice.kind === 'favorite' && expanded
 
-      const path = document.createElementNS(SVG_NS, 'path')
-      path.setAttribute(
-        'd',
-        sectorPath(
-          cx,
-          cy,
-          DEAD_ZONE,
-          INNER_OUTER,
-          slice.angle - slice.span / 2,
-          slice.angle + slice.span / 2
-        )
-      )
-      const classes = ['slice']
+      const classes: string[] = []
       if (slice.kind === 'remove') classes.push('remove')
+      if (slice.kind === 'more') classes.push('action')
       if (isDisabled) classes.push('disabled')
-      else if (isActive) classes.push('active')
-      else if (isExpanded) classes.push('expanded')
-      path.setAttribute('class', classes.join(' '))
-      svg.appendChild(path)
+      else if (isActive) {
+        classes.push('active')
+        // Pointing at favorite only opens its folders; keep it soft.
+        if (slice.kind === 'favorite') classes.push('soft')
+      } else if (isExpanded) classes.push('expanded')
+
+      const g = segment(classes, slice.angle)
+      g.appendChild(
+        svgEl('path', {
+          class: 'slice',
+          d: sectorPath(
+            cx,
+            cy,
+            DEAD_ZONE,
+            INNER_OUTER,
+            slice.angle - slice.span / 2,
+            slice.angle + slice.span / 2,
+            SLICE_INSET
+          ),
+        })
+      )
 
       const labelPos = polar(cx, cy, (DEAD_ZONE + INNER_OUTER) / 2, slice.angle)
-      const text = document.createElementNS(SVG_NS, 'text')
-      text.setAttribute('x', labelPos.x.toFixed(1))
-      text.setAttribute('y', labelPos.y.toFixed(1))
-      const labelClasses = ['label']
-      if (slice.kind === 'remove') labelClasses.push('remove')
-      if (slice.kind === 'more') labelClasses.push('action')
-      if (isDisabled) labelClasses.push('disabled')
-      else if (isActive) labelClasses.push('active')
-      text.setAttribute('class', labelClasses.join(' '))
-      text.textContent = truncateLabel(sliceLabel(slice), 8)
-      svg.appendChild(text)
+      fillSegment(
+        g,
+        labelPos,
+        truncateLabel(sliceLabel(slice, opts.removeLabel), 8),
+        sliceIcon(slice),
+        15
+      )
 
       // Saved indicator on the favorite slice
       if (slice.kind === 'favorite' && opts.savedFolderId !== null) {
-        const dotPos = polar(cx, cy, INNER_OUTER - 9, slice.angle)
-        const dot = document.createElementNS(SVG_NS, 'circle')
-        dot.setAttribute('cx', dotPos.x.toFixed(1))
-        dot.setAttribute('cy', dotPos.y.toFixed(1))
-        dot.setAttribute('r', '3.2')
-        dot.setAttribute('class', isActive ? 'dot active' : 'dot')
-        svg.appendChild(dot)
+        const dotPos = polar(cx, cy, INNER_OUTER - 12, slice.angle)
+        g.appendChild(
+          svgEl('circle', { class: 'dot', cx: dotPos.x, cy: dotPos.y, r: 3 })
+        )
       }
     }
 
     const fav = innerSlices.find((s) => s.kind === 'favorite')
+    const outerEnter = expanded && !renderedExpanded
+    let currentRatingCell: number | null = null
+
     if (expanded && fav) {
       const angles = outerCellAngles(fav.angle, outerCells.length)
+      if (outerCells.length > 0) drawnRadius = OUTER_OUTER
+
       outerCells.forEach((cell, cellIndex) => {
         const cellAngle = angles[cellIndex]
         const isActive =
           highlight.kind === 'outer' && highlight.cellIndex === cellIndex
+        const isLocked = lockedCell !== null && lockedCell === cellIndex
+        const isMember =
+          cell.kind === 'folder' && cell.folderId === opts.savedFolderId
 
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute(
-          'd',
-          sectorPath(
-            cx,
-            cy,
-            OUTER_INNER,
-            OUTER_OUTER,
-            cellAngle - CELL_DEG / 2,
-            cellAngle + CELL_DEG / 2
-          )
+        const classes: string[] = []
+        if (cell.kind === 'new' || cell.kind === 'more') {
+          classes.push('action')
+        }
+        if (isMember) classes.push('member')
+        if (isActive) classes.push('active')
+        else if (isLocked) classes.push('expanded')
+        if (outerEnter) classes.push('enter')
+
+        const g = segment(classes, cellAngle)
+        g.appendChild(
+          svgEl('path', {
+            class: 'slice',
+            d: sectorPath(
+              cx,
+              cy,
+              OUTER_INNER,
+              OUTER_OUTER,
+              cellAngle - CELL_DEG / 2,
+              cellAngle + CELL_DEG / 2,
+              SLICE_INSET
+            ),
+          })
         )
-        path.setAttribute('class', isActive ? 'slice active' : 'slice')
-        svg.appendChild(path)
 
         const labelPos = polar(
           cx,
@@ -709,75 +801,86 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
           (OUTER_INNER + OUTER_OUTER) / 2,
           cellAngle
         )
-        const text = document.createElementNS(SVG_NS, 'text')
-        text.setAttribute('x', labelPos.x.toFixed(1))
-        text.setAttribute('y', labelPos.y.toFixed(1))
-        const labelClasses = ['label']
-        if (cell.kind !== 'folder') labelClasses.push('action')
-        if (isActive) labelClasses.push('active')
-        text.setAttribute('class', labelClasses.join(' '))
-        text.textContent = truncateLabel(cellLabel(cell), 9)
-        svg.appendChild(text)
+        const icon: IconName | undefined =
+          cell.kind === 'new'
+            ? 'plus'
+            : cell.kind === 'more'
+              ? 'dots'
+              : undefined
+        fillSegment(g, labelPos, truncateLabel(cellLabel(cell), 9), icon, 14)
 
-        if (cell.kind === 'folder' && cell.folderId === opts.savedFolderId) {
-          const checkPos = polar(cx, cy, OUTER_OUTER - 10, cellAngle)
-          const check = document.createElementNS(SVG_NS, 'text')
-          check.setAttribute('x', checkPos.x.toFixed(1))
-          check.setAttribute('y', checkPos.y.toFixed(1))
-          check.setAttribute('class', isActive ? 'check active' : 'check')
+        if (isMember) {
+          const checkPos = polar(cx, cy, OUTER_OUTER - 13, cellAngle)
+          const check = svgEl('text', {
+            class: 'check',
+            x: checkPos.x,
+            y: checkPos.y,
+          })
           check.textContent = '✓'
-          svg.appendChild(check)
+          g.appendChild(check)
         }
       })
-    }
 
-    if (expanded && fav && ratingCell !== null) {
-      const cellAngle = outerCellAngles(fav.angle, outerCells.length)[
-        ratingCell
-      ]
-      const angles = ratingCellAngles(cellAngle ?? 0)
-      RATINGS.forEach((rating, i) => {
-        const a = angles[i]
-        const isActive =
-          highlight.kind === 'rating' && highlight.rating === rating
-        const path = document.createElementNS(SVG_NS, 'path')
-        path.setAttribute(
-          'd',
-          sectorPath(
-            cx,
-            cy,
-            RATING_INNER,
-            RATING_OUTER,
-            a - RATING_DEG / 2,
-            a + RATING_DEG / 2
+      const hostCell = ratingCell !== null ? outerCells[ratingCell] : undefined
+      if (ratingCell !== null && hostCell?.kind === 'folder') {
+        drawnRadius = RATING_OUTER
+        currentRatingCell = ratingCell
+        const ratingEnter = currentRatingCell !== renderedRatingCell
+        const cellAngle = angles[ratingCell]
+        const ratingAngles = ratingCellAngles(cellAngle ?? 0)
+        const hoveredRating =
+          highlight.kind === 'rating' && highlight.cellIndex === ratingCell
+            ? highlight.rating
+            : 0
+        const savedRating = opts.savedRating ?? 0
+
+        RATINGS.forEach((rating, i) => {
+          const a = ratingAngles[i]
+          const classes: string[] = []
+          if (hoveredRating > 0) {
+            if (rating === hoveredRating) classes.push('active')
+            else if (rating < hoveredRating) classes.push('rating-fill')
+          } else if (rating <= savedRating) {
+            classes.push('rated')
+          }
+          if (ratingEnter) classes.push('enter')
+
+          const g = segment(classes, a)
+          g.appendChild(
+            svgEl('path', {
+              class: 'slice',
+              d: sectorPath(
+                cx,
+                cy,
+                RATING_INNER,
+                RATING_OUTER,
+                a - RATING_DEG / 2,
+                a + RATING_DEG / 2,
+                SLICE_INSET
+              ),
+            })
           )
-        )
-        const classes = ['slice']
-        if (isActive) classes.push('active')
-        else if (rating === opts.savedRating) classes.push('rating-current')
-        path.setAttribute('class', classes.join(' '))
-        svg.appendChild(path)
 
-        const labelPos = polar(cx, cy, (RATING_INNER + RATING_OUTER) / 2, a)
-        const text = document.createElementNS(SVG_NS, 'text')
-        text.setAttribute('x', labelPos.x.toFixed(1))
-        text.setAttribute('y', labelPos.y.toFixed(1))
-        text.setAttribute(
-          'class',
-          isActive ? 'label rating active' : 'label rating'
-        )
-        // Stars stacked as rows of at most 3 would not fit: show "N★"
-        text.textContent = `${rating}★`
-        svg.appendChild(text)
-      })
+          const labelPos = polar(cx, cy, (RATING_INNER + RATING_OUTER) / 2, a)
+          // Stars stacked as rows of at most 3 would not fit: show "N★"
+          g.appendChild(labelEl(labelPos.x, labelPos.y, `${rating}★`))
+        })
+      }
     }
 
-    const centerCircle = document.createElementNS(SVG_NS, 'circle')
-    centerCircle.setAttribute('cx', String(cx))
-    centerCircle.setAttribute('cy', String(cy))
-    centerCircle.setAttribute('r', String(DEAD_ZONE))
-    centerCircle.setAttribute('class', 'center-circle')
-    svg.appendChild(centerCircle)
+    renderedExpanded = expanded
+    renderedRatingCell = currentRatingCell
+
+    // Center dead zone: releasing here cancels.
+    svg.appendChild(
+      svgEl('circle', {
+        class: 'center-circle',
+        cx,
+        cy,
+        r: DEAD_ZONE - SLICE_INSET,
+      })
+    )
+    svg.appendChild(iconEl('close', cx, cy, 16, 'center-icon'))
 
     renderCaption()
   }
@@ -862,15 +965,25 @@ export function openRadialMenu(opts: RadialMenuOptions): RadialMenuController {
 
   const updatePointer = (point: Point) => {
     const result = hitTest(
-      { center, innerSlices, outerCells, expanded, disabled, ratingCell },
+      {
+        center,
+        innerSlices,
+        outerCells,
+        expanded,
+        disabled,
+        ratingCell,
+        lockedCell,
+      },
       point
     )
     const changed =
       result.expanded !== expanded ||
       result.ratingCell !== ratingCell ||
+      result.lockedCell !== lockedCell ||
       JSON.stringify(result.highlight) !== JSON.stringify(highlight)
     expanded = result.expanded
     ratingCell = result.ratingCell
+    lockedCell = result.lockedCell
     highlight = result.highlight
     if (changed) render()
   }

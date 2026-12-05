@@ -10,6 +10,7 @@
 
 import { Config } from '../Config'
 import { EVT } from '../EVT'
+import { isCrawlService } from '../kemono/pages'
 import { langCodes, LangCode } from '../locales'
 import {
   defaultPreviewInfoPlacement,
@@ -497,13 +498,13 @@ const sanitizePostIdBound = (v: string): string => {
   return /^\d{1,32}$/.test(t) ? t : ''
 }
 
-/** The service list is comma-separated service names; entries that are not
- * plain names are dropped, and the list is capped. */
+/** The service list is comma-separated supported service names (stored
+ * lowercase); unknown or unsupported services are dropped. */
 const sanitizeServiceList = (v: string): string =>
   v
     .split(',')
-    .map((s) => s.trim())
-    .filter((s) => /^[A-Za-z0-9_-]{1,32}$/.test(s))
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => isCrawlService(s))
     .slice(0, 32)
     .join(',')
 

@@ -14,6 +14,7 @@ import {
 import { watchStore } from '../watch/watchStore'
 import { el, siteLabel } from './dom'
 import { createFavEditor, trapFocus, type FavEditorHandle } from './favEditor'
+import { fullImageCache } from './fullImageCache'
 
 export interface LightboxHandle {
   sync: (nextItems: FavImage[]) => void
@@ -29,10 +30,24 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
+/** Shared element name for the tile-to-lightbox opening animation */
+const ART_TRANSITION = 'w-art'
+
+function canAnimateOpen(from: HTMLImageElement | null | undefined): boolean {
+  return (
+    !!from &&
+    from.isConnected &&
+    typeof document.startViewTransition === 'function' &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
 export function openFavImageLightbox(
   initialItems: FavImage[],
   initialKey: string,
-  onClose: () => void
+  onClose: () => void,
+  /** The clicked thumbnail; the lightbox grows out of it when supported */
+  from?: HTMLImageElement | null
 ): LightboxHandle | null {
   let items = [...initialItems]
   let currentIndex = items.findIndex((i) => i.key === initialKey)
@@ -101,6 +116,15 @@ export function openFavImageLightbox(
     if (notify) onClose()
   }
 
+  // True while the opening morph runs; work that would disturb its target
+  // image waits in `morphWaiters` until the morph settles
+  let morphing = false
+  const morphWaiters: Array<() => void> = []
+  const afterMorph = (fn: () => void): void => {
+    if (morphing) morphWaiters.push(fn)
+    else fn()
+  }
+
   const renderCurrent = (): void => {
     if (closed) return
     if (items.length === 0) {
@@ -122,28 +146,56 @@ export function openFavImageLightbox(
     const token = loadToken
     mediaWrap.replaceChildren()
 
-    const thumb = el('img', 'w-fv-lb-img is-thumb')
-    thumb.alt = img.postTitle || img.fileName || ''
-    thumb.src = thumbUrl(host, img.path)
-    mediaWrap.appendChild(thumb)
+    const alt = img.postTitle || img.fileName || ''
 
     // Kemono has only thumbnails left: nothing larger to load
     const fullSrc = hasOriginalFiles(host) ? fullImageUrl(host, img.path) : ''
-    if (fullSrc) {
-      const full = el('img', 'w-fv-lb-img is-full')
-      full.alt = img.postTitle || img.fileName || ''
-      full.decoding = 'async'
-      full.addEventListener('load', () => {
-        if (closed || token !== loadToken) return
-        full.classList.add('is-loaded')
-        thumb.remove()
-      })
-      full.addEventListener('error', () => {
-        if (closed || token !== loadToken) return
-        full.remove()
-      })
-      full.src = fullSrc
-      mediaWrap.appendChild(full)
+
+    // Already loaded during this page visit: show it at once, no placeholder
+    const cached = fullSrc ? fullImageCache.get(fullSrc) : undefined
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      cached.className = 'w-fv-lb-img is-full is-loaded'
+      cached.style.viewTransitionName = ''
+      cached.alt = alt
+      mediaWrap.appendChild(cached)
+    } else {
+      if (cached) fullImageCache.delete(fullSrc)
+
+      const thumb = el('img', 'w-fv-lb-img is-thumb')
+      thumb.alt = alt
+      thumb.src = thumbUrl(host, img.path)
+      mediaWrap.appendChild(thumb)
+
+      if (fullSrc) {
+        const full = el('img', 'w-fv-lb-img is-full')
+        full.alt = alt
+        full.decoding = 'async'
+        const detach = (): void => {
+          full.removeEventListener('load', onLoad)
+          full.removeEventListener('error', onError)
+        }
+        const onLoad = (): void => {
+          detach()
+          // Keep the loaded element for reuse, even if the user moved on
+          fullImageCache.set(fullSrc, full)
+          // Swapping now would remove the thumb the opening morph is
+          // targeting, so wait until the morph is over
+          afterMorph(() => {
+            if (closed || token !== loadToken) return
+            full.classList.add('is-loaded')
+            thumb.remove()
+          })
+        }
+        const onError = (): void => {
+          detach()
+          if (closed || token !== loadToken) return
+          full.remove()
+        }
+        full.addEventListener('load', onLoad)
+        full.addEventListener('error', onError)
+        full.src = fullSrc
+        mediaWrap.appendChild(full)
+      }
     }
 
     // Meta links
@@ -237,9 +289,36 @@ export function openFavImageLightbox(
   })
 
   document.addEventListener('keydown', onKeyDown)
-  document.body.appendChild(backdrop)
-  renderCurrent()
-  closeBtn.focus()
+  const show = (): void => {
+    document.body.appendChild(backdrop)
+    renderCurrent()
+    closeBtn.focus()
+  }
+  if (from && canAnimateOpen(from)) {
+    backdrop.classList.add('is-morphing')
+    from.style.viewTransitionName = ART_TRANSITION
+    morphing = true
+    const transition = document.startViewTransition(() => {
+      from.style.viewTransitionName = ''
+      show()
+      // First image (thumb, or the cached full image) is the morph target
+      const target = mediaWrap.querySelector<HTMLImageElement>('img')
+      if (target) target.style.viewTransitionName = ART_TRANSITION
+    })
+    void transition.finished
+      .catch(() => undefined)
+      .then(() => {
+        // Keep `is-morphing`: removing it would restart the backdrop's fade-in
+        // and blank the whole lightbox for a moment
+        for (const img of mediaWrap.querySelectorAll('img')) {
+          img.style.viewTransitionName = ''
+        }
+        morphing = false
+        for (const fn of morphWaiters.splice(0)) fn()
+      })
+  } else {
+    show()
+  }
 
   return {
     sync(nextItems) {
