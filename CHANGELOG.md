@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-06
+
+### Added
+
+- Custom interface language: on “General settings”, export a language template (English or Traditional Chinese), translate it, and import it with “Import language file”. The imported language appears in the language menu under its own name, and “Remove custom language” takes it out. Texts the file does not translate show in English. Exporting again keeps the texts already translated and adds the new ones, so a translation can be brought up to date after an update. For safety, a language file can only use the tags b, i, strong, em, code and br, without attributes.
+
+### Changed
+
+- The language setting no longer shows a description on hover.
+
 ## [1.3.0] - 2026-12-06
 
 ### Changed
