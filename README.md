@@ -18,14 +18,24 @@ A Chrome / Edge (Manifest V3) extension for previewing and batch-downloading pos
 - **Hotkeys** and **four UI languages** (简体中文, 繁體中文, English, 日本語).
 
 <p align="center">
-  <img src="docs/images/crawl.en.webp" alt="Crawl page: crawl result and filters" width="49%">
-  <img src="docs/images/download.en.webp" alt="Download page: download controls and progress" width="49%">
+  <img src="docs/images/watch.en.webp" alt="Watch page: followed creators in folders, with unread counts, ratings and tags" width="49%">
+  <img src="docs/images/preview.en.webp" alt="Hover preview: full image of a post shown over the creator page" width="49%">
 </p>
 
 <details>
-<summary>Naming settings</summary>
+<summary>More screenshots</summary>
 
-<img src="docs/images/naming.en.webp" alt="Naming page: naming rule and available tags">
+<p align="center">
+  <img src="docs/images/creator-preview.en.webp" alt="Creator preview: hover an avatar to see the latest posts" width="49%">
+  <img src="docs/images/fav-menu.en.webp" alt="Favorite menu: hold the star button to pick a folder or other actions" width="49%">
+  <img src="docs/images/favorites.en.webp" alt="Favorites: saved posts with ratings, tags and notes" width="49%">
+  <img src="docs/images/crawl.en.webp" alt="Crawl: file type counts and filters after a crawl" width="49%">
+  <img src="docs/images/download.en.webp" alt="Download: overall and per-file progress" width="49%">
+  <img src="docs/images/naming.en.webp" alt="Naming: naming rule, examples and available tags" width="49%">
+  <img src="docs/images/settings.en.webp" alt="General settings: interface language, language packs and hotkeys" width="49%">
+</p>
+
+The screenshots use a local demo site with generated data and images (see [tools/screenshots](tools/screenshots/README.md)).
 
 </details>
 

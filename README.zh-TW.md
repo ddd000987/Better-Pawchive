@@ -18,14 +18,24 @@ Chrome / Edge（Manifest V3）擴充功能，用來預覽與批次下載 Kemono 
 - **快捷鍵**與**四種介面語言**（简体中文、繁體中文、English、日本語）。
 
 <p align="center">
-  <img src="docs/images/crawl.zh-TW.webp" alt="抓取頁：抓取結果與篩選條件" width="49%">
-  <img src="docs/images/download.zh-TW.webp" alt="下載頁：下載控制與進度" width="49%">
+  <img src="docs/images/watch.zh-TW.webp" alt="關注頁：依資料夾整理的創作者，附未讀數、評分與標籤" width="49%">
+  <img src="docs/images/preview.zh-TW.webp" alt="懸停預覽：在創作者頁上直接看貼文大圖" width="49%">
 </p>
 
 <details>
-<summary>命名設定</summary>
+<summary>更多截圖</summary>
 
-<img src="docs/images/naming.zh-TW.webp" alt="命名頁：命名規則與可用標籤">
+<p align="center">
+  <img src="docs/images/creator-preview.zh-TW.webp" alt="創作者預覽：停在頭像上看最新貼文" width="49%">
+  <img src="docs/images/fav-menu.zh-TW.webp" alt="收藏選單：長按星號選資料夾或其他動作" width="49%">
+  <img src="docs/images/favorites.zh-TW.webp" alt="收藏作品：附評分、標籤與備註" width="49%">
+  <img src="docs/images/crawl.zh-TW.webp" alt="抓取：抓取後的檔案類型統計與篩選條件" width="49%">
+  <img src="docs/images/download.zh-TW.webp" alt="下載：整體與單一檔案進度" width="49%">
+  <img src="docs/images/naming.zh-TW.webp" alt="命名：命名規則、範例與可用標籤" width="49%">
+  <img src="docs/images/settings.zh-TW.webp" alt="通用設定：介面語言、語言包與快捷鍵" width="49%">
+</p>
+
+截圖使用本機示範網站，資料和圖片都是程式產生的（見 [tools/screenshots](tools/screenshots/README.md)）。
 
 </details>
 
