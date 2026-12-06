@@ -29,6 +29,13 @@ A Chrome / Edge (Manifest V3) extension for previewing and batch-downloading pos
 
 </details>
 
+## Translate the interface
+
+1. Open **General** settings and click **Export language template (English)** to download a JSON file. To start from the Traditional Chinese texts instead, click **Export language template (Traditional Chinese)**.
+2. Translate the values inside `texts`, keeping the keys and `{}` placeholders unchanged. Allowed HTML tags: `b`, `i`, `strong`, `em`, `code`, `br`.
+3. Click **Import language file** to apply it. Any missing texts fall back to English.
+4. After an extension update, export the template again to get new keys — your already-translated texts are kept.
+
 ## Install
 
 There is no store listing.

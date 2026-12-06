@@ -7,6 +7,11 @@
  *          translations fall back to English, then to the key itself.
  */
 
+import {
+  CUSTOM_LOCALE_STORAGE_KEY,
+  type CustomLocale,
+  loadCustomLocale,
+} from './customLocale'
 import { EVT } from './EVT'
 import type { LangTextKey, LocaleTexts } from './localeTypes'
 import { langCodes, locales, LangCode } from './locales'
@@ -27,10 +32,24 @@ class Lang {
     this.pageLangType = this.getPageLangType()
     this.type = this.pageLangTypeToLangType()
     this.bindEvents()
+    void loadCustomLocale().then((l) => {
+      if (!this.customLocaleTouched && l) {
+        this.setCustomLocale(l)
+      }
+    })
   }
 
   /** 目前生效的介面語言（設定為 auto 時跟瀏覽器語言） */
-  public type: LangTypes = 'en'
+  public type: LangCode | 'custom' = 'en'
+
+  /** 使用者匯入的自訂語言包（未載入或未設定為 null） */
+  public customLocale: CustomLocale | null = null
+
+  /** 使用者最後請求的語言設定（保留 'custom' 以便語言包非同步載入後自動切換） */
+  private requestedUserLang = 'auto'
+
+  /** 避免建構期的非同步載入覆寫之後的 setCustomLocale 呼叫 */
+  private customLocaleTouched = false
 
   /** auto 對應的語言（瀏覽器語言優先，其次網頁 lang）。不會動態變化 */
   public pageLangType: PageLangTypes = 'en'
@@ -42,6 +61,21 @@ class Lang {
     return locales[code].meta.name
   }
 
+  public hasCustom(): boolean {
+    return this.customLocale !== null
+  }
+
+  public customName(): string | null {
+    return this.customLocale?.meta.name ?? null
+  }
+
+  public setCustomLocale(l: CustomLocale | null) {
+    this.customLocaleTouched = true
+    const changed = this.customLocale !== l
+    this.customLocale = l
+    this.applyResolvedLang(changed)
+  }
+
   /** 將頁面語言轉為下載器支援的語言 */
   private pageLangTypeToLangType(): LangTypes {
     return this.pageLangType as LangTypes
@@ -49,12 +83,23 @@ class Lang {
 
   /** 外部（設定面板）在 userSetLang 寫入後呼叫，套用新語言 */
   public applyUserLang(value: string) {
-    const next: LangTypes = (
-      value === 'auto' || !this.isLangType(value)
-        ? this.pageLangTypeToLangType()
-        : value
-    ) as LangTypes
-    if (next !== this.type) {
+    this.requestedUserLang = value
+    this.applyResolvedLang(false)
+  }
+
+  private resolveUserLang(value: string): LangCode | 'custom' {
+    if (value === 'custom') {
+      return this.customLocale ? 'custom' : this.pageLangTypeToLangType()
+    }
+    if (value === 'auto' || !this.isLangType(value)) {
+      return this.pageLangTypeToLangType()
+    }
+    return value
+  }
+
+  private applyResolvedLang(forceCustomRefresh: boolean) {
+    const next = this.resolveUserLang(this.requestedUserLang)
+    if (next !== this.type || (forceCustomRefresh && next === 'custom')) {
       this.type = next
       this.elList.forEach((el) => {
         this.handleMark(el)
@@ -83,6 +128,19 @@ class Lang {
       }
       this.applyUserLang(String(data.value))
     })
+    if (typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !(CUSTOM_LOCALE_STORAGE_KEY in changes)) {
+          return
+        }
+        const change = changes[CUSTOM_LOCALE_STORAGE_KEY]
+        if (change.newValue === undefined || change.newValue === null) {
+          this.setCustomLocale(null)
+        } else {
+          void loadCustomLocale().then((l) => this.setCustomLocale(l))
+        }
+      })
+    }
   }
 
   // 「自動」要用的語言：先看瀏覽器語言，再看網頁 <html lang>。
@@ -122,6 +180,11 @@ class Lang {
   /** BCP 47 tag of the current UI language, for the `lang` attribute of the
    * extension's own pages (screen readers pick the voice and fonts by it) */
   public htmlLang(): string {
+    if (this.type === 'custom') {
+      return (
+        this.customLocale?.meta.htmlLang ?? locales[fallbackLang].meta.htmlLang
+      )
+    }
     return locales[this.type].meta.htmlLang
   }
 
@@ -132,7 +195,10 @@ class Lang {
       console.warn(`LangText not found: ${name}`)
       return name
     }
-    const texts: LocaleTexts = locales[this.type].texts
+    const texts: LocaleTexts =
+      this.type === 'custom'
+        ? (this.customLocale?.texts ?? fallback)
+        : locales[this.type].texts
     // 缺翻譯回退英文，再回退 key 本身
     const content = texts[name] || fallback[name] || name
     // One pass with a replacer function: "$" sequences in an argument stay

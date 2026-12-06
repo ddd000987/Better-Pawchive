@@ -3,8 +3,12 @@
  * text file to read back. */
 
 /** Offer `data` as a JSON file download named `filename` */
-export function saveJsonFile(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data)], {
+export function saveJsonFile(
+  filename: string,
+  data: unknown,
+  indent?: number
+): void {
+  const blob = new Blob([JSON.stringify(data, null, indent)], {
     type: 'application/json;charset=utf-8',
   })
   const url = URL.createObjectURL(blob)
