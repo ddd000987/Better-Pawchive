@@ -30,7 +30,9 @@
     "lint": "eslint src tests scripts --max-warnings 0",
     "format": "prettier --write src tests scripts",
     "format:check": "prettier --check src tests scripts",
-    "check": "node ./scripts/gen-locales.js --check && npm run typecheck && npm run lint && npm run format:check && npm test"
+    "check": "node ./scripts/gen-locales.js --check && npm run typecheck && npm run lint && npm run format:check && npm test",
+    "demo": "node tools/screenshots/launch.mjs",
+    "screenshots": "node tools/screenshots/shoot.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -40,7 +42,10 @@
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.14.0",
     "less": "^4.9.1",
+    "playwright": "^1.65.2",
     "prettier": "^3.10.1",
+    "selfsigned": "^5.5.0",
+    "sharp": "^0.35.6",
     "ts-loader": "^9.6.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",

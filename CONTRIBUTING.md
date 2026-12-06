@@ -11,6 +11,8 @@ Requires Node.js 20+. Run `npm ci` first.
 | `npm run check` | Type check + lint + format check + unit tests (what CI runs) |
 | `npm test` | Run the vitest unit tests |
 | `npm run make-icons` | Regenerate the icons in `src/icons/` |
+| `npm run demo` | Open Chromium with the built extension on a local demo site (fake creators, generated images, seeded watchlist); see `tools/screenshots/README.md` |
+| `npm run screenshots` | Regenerate the README screenshots in `docs/images/` from the demo site (run `npm run build` first) |
 
 After changing the code, run `npm run build` again and click reload on the extension card in `chrome://extensions`.
 
